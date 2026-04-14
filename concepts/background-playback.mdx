@@ -1,0 +1,119 @@
+---
+title: "Background Audio Playback for Android and iOS Apps"
+description: "Keep audio playing when your app is backgrounded. Covers Android AppKilledPlaybackBehavior, notification tap handling, and iOS Background Modes setup."
+---
+
+React Native Track Player supports continuous audio playback while your app is in the background on both Android and iOS. The setup steps differ between platforms: Android works without any extra configuration, while iOS requires a capability to be enabled in Xcode. Understanding how each platform behaves — and how to control it — lets you ship a reliable listening experience across both.
+
+<Tabs>
+  <Tab title="Android">
+
+## Android background playback
+
+Background audio works out of the box on Android. By default, playback continues not only when the app is moved to the background but also after the user swipes it away from the recents list. This behavior is controlled by the `android.appKilledPlaybackBehavior` option inside `updateOptions()`.
+
+### `AppKilledPlaybackBehavior`
+
+The `AppKilledPlaybackBehavior` enum defines what happens to audio when the user removes the app from the recents list (i.e., "kills" it).
+
+| Value | Behavior |
+|-------|----------|
+| `ContinuePlayback` | Audio continues playing after the app is removed from recents. The notification remains. This is the default. |
+| `PausePlayback` | Audio pauses when the app is removed from recents. The notification remains and can be used to resume. |
+| `StopPlaybackAndRemoveNotification` | Audio stops and the notification is removed. Users must reopen the app to start playing again. |
+
+```typescript
+import TrackPlayer, { AppKilledPlaybackBehavior } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  android: {
+    // Default: audio keeps playing after the user kills the app
+    appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+  },
+});
+```
+
+<CodeGroup>
+
+```typescript Pause on kill
+await TrackPlayer.updateOptions({
+  android: {
+    appKilledPlaybackBehavior: AppKilledPlaybackBehavior.PausePlayback,
+  },
+});
+```
+
+```typescript Stop and remove notification
+await TrackPlayer.updateOptions({
+  android: {
+    appKilledPlaybackBehavior:
+      AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
+  },
+});
+```
+
+</CodeGroup>
+
+### Notification
+
+Android displays a media notification while the player is active. The notification is visible when `AppKilledPlaybackBehavior.ContinuePlayback` or `AppKilledPlaybackBehavior.PausePlayback` is set. It will not appear if the system kills the playback service due to low memory or a crash.
+
+When the user taps the notification, your app opens. You can handle this tap to navigate directly to the player screen using the [React Native Linking API](https://reactnative.dev/docs/linking) and listening for the `trackplayer://notification.click` URI:
+
+```typescript
+import { Linking } from 'react-native';
+
+Linking.addEventListener('url', ({ url }) => {
+  if (url === 'trackplayer://notification.click') {
+    // Navigate to the player screen
+  }
+});
+```
+
+### Background event handling
+
+While the app is backgrounded, React Native may unmount your UI components, which means event listeners registered in components will stop receiving events. Register your event listeners inside the [playback service](/getting-started/playback-service) to ensure they keep running regardless of UI state.
+
+  </Tab>
+  <Tab title="iOS">
+
+## iOS background playback
+
+On iOS, audio does not continue playing in the background by default. You must enable the **Background Modes** capability and select the **Audio, AirPlay, and Picture in Picture** sub-mode in your Xcode project.
+
+<Steps>
+  <Step title="Open your project in Xcode">
+    Open the `.xcworkspace` file for your React Native project in Xcode.
+  </Step>
+  <Step title="Select your app target">
+    In the Project Navigator, select your project. Then select your app target from the **Targets** list.
+  </Step>
+  <Step title="Open the Signing & Capabilities tab">
+    Click the **Signing & Capabilities** tab at the top of the editor.
+  </Step>
+  <Step title="Add the Background Modes capability">
+    Click the **+ Capability** button. Search for **Background Modes** and double-click it to add it to your target.
+
+    <Note>
+    If Background Modes already appears in your capabilities list, this step is already done.
+    </Note>
+  </Step>
+  <Step title="Enable Audio, AirPlay, and Picture in Picture">
+    In the Background Modes capability, check the **Audio, AirPlay, and Picture in Picture** checkbox. This is the sub-mode that allows audio to play when the app is not in the foreground.
+  </Step>
+</Steps>
+
+Once the capability is enabled, audio will continue playing when the user locks the screen or switches to another app.
+
+### iOS Simulator limitation
+
+<Warning>
+As of iOS Simulator version 11, Apple removed support for Control Center and Now Playing Info from the simulator. Lock screen controls cannot be tested on recent simulator versions. Test on a real device, or use an older simulator version.
+</Warning>
+
+### Background event handling
+
+While the app is backgrounded, React Native may unmount your UI components, so event listeners registered in components will stop receiving events. Register your event listeners inside the [playback service](/getting-started/playback-service) to ensure they continue running while audio plays in the background.
+
+  </Tab>
+</Tabs>

@@ -1,0 +1,181 @@
+---
+title: "Implementing Sleep Timers for Audio Apps"
+description: "Pause playback after a set duration using setTimeout or PlaybackProgressUpdated. Includes a useSleepTimer hook with cancel logic and background-safe patterns."
+---
+
+A sleep timer pauses playback after a user-defined duration — a common feature in podcast and audiobook apps. The naive approach is to schedule a `setTimeout` in the UI and call `TrackPlayer.pause()` when it fires. This works when the app is foregrounded, but fails when the user locks their screen or switches apps, because the JavaScript timer may be throttled or suspended. This guide covers both the simple approach and a background-safe alternative using the `PlaybackProgressUpdated` event inside the playback service.
+
+## Simple approach: setTimeout
+
+For apps where background sleep timers are not required, a `setTimeout` paired with `TrackPlayer.pause()` is straightforward to implement.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+let sleepTimerHandle: ReturnType<typeof setTimeout> | null = null;
+
+export function setSleepTimer(durationMs: number) {
+  // Clear any existing timer before setting a new one
+  cancelSleepTimer();
+  sleepTimerHandle = setTimeout(async () => {
+    await TrackPlayer.pause();
+    sleepTimerHandle = null;
+  }, durationMs);
+}
+
+export function cancelSleepTimer() {
+  if (sleepTimerHandle !== null) {
+    clearTimeout(sleepTimerHandle);
+    sleepTimerHandle = null;
+  }
+}
+```
+
+## React hook: useSleepTimer
+
+Encapsulating the timer in a hook makes it easy to integrate with your UI and share timer state across components.
+
+```typescript
+// src/hooks/useSleepTimer.ts
+import { useState, useRef, useCallback } from 'react';
+import TrackPlayer from 'react-native-track-player';
+
+export interface SleepTimerState {
+  isActive: boolean;
+  remainingMs: number | null;
+  set: (durationMs: number) => void;
+  cancel: () => void;
+}
+
+export function useSleepTimer(): SleepTimerState {
+  const [isActive, setIsActive] = useState(false);
+  const [remainingMs, setRemainingMs] = useState<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const expiresAtRef = useRef<number | null>(null);
+
+  const cancel = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (intervalRef.current !== null) {
+      clearInterval(intervalRef.current);
+      intervalRef.current = null;
+    }
+    expiresAtRef.current = null;
+    setIsActive(false);
+    setRemainingMs(null);
+  }, []);
+
+  const set = useCallback((durationMs: number) => {
+    cancel();
+
+    const expiresAt = Date.now() + durationMs;
+    expiresAtRef.current = expiresAt;
+    setIsActive(true);
+    setRemainingMs(durationMs);
+
+    // Update remaining time every second for display purposes
+    intervalRef.current = setInterval(() => {
+      const remaining = expiresAtRef.current! - Date.now();
+      if (remaining <= 0) {
+        setRemainingMs(0);
+      } else {
+        setRemainingMs(remaining);
+      }
+    }, 1000);
+
+    timerRef.current = setTimeout(async () => {
+      await TrackPlayer.pause();
+      cancel();
+    }, durationMs);
+  }, [cancel]);
+
+  return { isActive, remainingMs, set, cancel };
+}
+```
+
+### Using the hook in a component
+
+```tsx
+// src/components/SleepTimerButton.tsx
+import React from 'react';
+import { Button, Text, View } from 'react-native';
+import { useSleepTimer } from '../hooks/useSleepTimer';
+
+const THIRTY_MINUTES = 30 * 60 * 1000;
+
+export function SleepTimerButton() {
+  const { isActive, remainingMs, set, cancel } = useSleepTimer();
+
+  if (isActive && remainingMs !== null) {
+    const minutes = Math.ceil(remainingMs / 60000);
+    return (
+      <View>
+        <Text>Sleep in {minutes}m</Text>
+        <Button title="Cancel" onPress={cancel} />
+      </View>
+    );
+  }
+
+  return (
+    <Button
+      title="Sleep in 30 min"
+      onPress={() => set(THIRTY_MINUTES)}
+    />
+  );
+}
+```
+
+## Background-safe approach: PlaybackProgressUpdated
+
+When your app is backgrounded, JavaScript timers can be throttled by the OS. For a sleep timer that reliably fires even when the screen is locked, implement it inside the [playback service](/getting-started/playback-service) using the `PlaybackProgressUpdated` event.
+
+The pattern is:
+
+1. The user sets a sleep timer in the UI and you persist the expiry timestamp to a shared store.
+2. The playback service listens for `PlaybackProgressUpdated` events, which fire on every progress tick regardless of UI state.
+3. On each tick, the service checks whether the expiry timestamp has passed and calls `TrackPlayer.pause()` if so.
+
+```typescript
+// src/services/PlaybackService.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+// A simple module-level variable — replace with your preferred store
+let sleepTimerExpiry: number | null = null;
+
+export function setSleepTimerExpiry(timestamp: number | null) {
+  sleepTimerExpiry = timestamp;
+}
+
+export const PlaybackService = async function () {
+  TrackPlayer.addEventListener(
+    Event.PlaybackProgressUpdated,
+    async ({ position }) => {
+      if (sleepTimerExpiry !== null && Date.now() >= sleepTimerExpiry) {
+        sleepTimerExpiry = null;
+        await TrackPlayer.pause();
+      }
+    }
+  );
+};
+```
+
+<Note>
+  The `PlaybackProgressUpdated` event fires at the interval you configure via `progressUpdateEventInterval` in `TrackPlayer.updateOptions()`. A 1-second interval is sufficient for sleep timer accuracy. Make sure you have set this option, or the event will not fire.
+</Note>
+
+## Edge cases
+
+<AccordionGroup>
+  <Accordion title="App killed or crashed mid-timer">
+    If the app process is killed while a sleep timer is active, any in-memory timer state is lost. To handle this, persist the expiry timestamp to durable storage (e.g., `AsyncStorage` or `MMKV`) when the timer is set, and read it back when the playback service starts. Clear the persisted value when the timer fires or is cancelled.
+  </Accordion>
+  <Accordion title="Track changes resetting the timer">
+    The sleep timer should survive track transitions. Because the `PlaybackProgressUpdated` event continues to fire across track boundaries, the background-safe approach handles this automatically. For the `setTimeout` approach, track changes have no effect on the timer since it is tied to wall-clock time rather than player position.
+  </Accordion>
+  <Accordion title="Pausing and resuming">
+    A common UX expectation is that pausing the player should also pause the sleep timer countdown. To implement this, record the remaining time when the user pauses and restore it on resume. The background-safe approach requires storing the expiry timestamp rather than the duration, so the timer continues counting down even when paused — adjust based on your desired behavior.
+  </Accordion>
+</AccordionGroup>

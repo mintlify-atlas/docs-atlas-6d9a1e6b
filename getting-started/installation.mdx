@@ -1,0 +1,126 @@
+---
+title: "Install React Native Track Player"
+description: "Install React Native Track Player and complete platform setup for iOS (Swift + pod install), Android (auto-link), and Web (shaka-player)."
+---
+
+React Native Track Player is distributed as an npm package and requires a small amount of platform-specific configuration after installation. This page walks you through installing the package, running the iOS pod install, and setting up the optional web dependency.
+
+<Note>
+  React Native Track Player requires **React Native 0.68 or later**. It is built on the New Architecture (Turbo Modules) and does not support the old bridge.
+</Note>
+
+## Install the package
+
+<CodeGroup>
+
+```bash npm
+npm install react-native-track-player
+```
+
+```bash yarn
+yarn add react-native-track-player
+```
+
+```bash pnpm
+pnpm add react-native-track-player
+```
+
+</CodeGroup>
+
+If you need a feature or fix that hasn't shipped in a stable release yet, you can install the nightly build, which is automatically published from `main` every 24 hours.
+
+<CodeGroup>
+
+```bash npm
+npm install react-native-track-player@nightly
+```
+
+```bash yarn
+yarn add react-native-track-player@nightly
+```
+
+</CodeGroup>
+
+<Warning>
+  Nightly builds are unstable and may contain breaking changes. Do not use them in production.
+</Warning>
+
+## Platform setup
+
+<Tabs>
+  <Tab title="iOS">
+    iOS requires two extra steps after installation: enabling Swift module support and running `pod install`.
+
+    <Steps>
+      <Step title="Enable Swift modules">
+        The iOS module is written in Swift. If your project does not already have a Swift file, add one to your Xcode project — for example, `dummy.swift`. When Xcode prompts you to create a bridging header, click **Create Bridging Header**.
+
+        This one-time step is required for the native module to link correctly.
+      </Step>
+
+      <Step title="Enable background audio (optional)">
+        If you want audio to continue playing when the app is backgrounded or the screen locks, you need to enable the **Audio, AirPlay, and Picture in Picture** background mode in Xcode.
+
+        Open your project in Xcode, select your app target, go to **Signing & Capabilities**, click **+ Capability**, and add **Background Modes**. Then enable **Audio, AirPlay, and Picture in Picture**.
+      </Step>
+
+      <Step title="Run pod install">
+        Install the native iOS dependencies:
+
+        ```bash
+        cd ios && pod install
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="Android">
+    Android requires no manual setup beyond the standard React Native auto-linking. The library uses Android's Media3 `ExoPlayer` under the hood and registers a `MusicService` foreground service automatically.
+
+    <Note>
+      If you want to customize the notification channel name or ID shown in the media notification, see the [notification channel customization](/getting-started/playback-service#android-notification-channel) section in the Playback Service guide.
+    </Note>
+  </Tab>
+
+  <Tab title="Web">
+    The web implementation is powered by [shaka-player](https://github.com/shaka-project/shaka-player), which is an optional peer dependency. Install it alongside the main package:
+
+    <CodeGroup>
+
+    ```bash npm
+    npm install shaka-player
+    ```
+
+    ```bash yarn
+    yarn add shaka-player
+    ```
+
+    </CodeGroup>
+
+    If you are streaming HLS content with MPEG2-TS segments, you may also need `mux.js` for transmuxing support:
+
+    <CodeGroup>
+
+    ```bash npm
+    npm install mux.js
+    ```
+
+    ```bash yarn
+    yarn add mux.js
+    ```
+
+    </CodeGroup>
+
+    <Tip>
+      If you encounter issues with HLS streams on web, see the troubleshooting guide for web-specific HLS configuration.
+    </Tip>
+  </Tab>
+</Tabs>
+
+## Using with Expo
+
+React Native Track Player works with Expo via a custom development build. It is **not** compatible with Expo Go because it requires native code.
+
+<Note>
+  The current maintainers do not use Expo themselves. Community support is available, but the team's ability to debug Expo-specific issues is limited. See the [Expo guide](/guides/expo) for detailed setup instructions.
+</Note>

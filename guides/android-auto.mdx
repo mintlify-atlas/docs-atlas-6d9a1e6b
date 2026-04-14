@@ -1,0 +1,214 @@
+---
+title: "Android Auto Integration and Media Browser"
+description: "Configure capabilities for Android Auto, handle voice search via RemotePlaySearch, respond to connector events, and support Amazon FireOS devices."
+---
+
+Android Auto lets users control your audio app from a car display without touching their phone. React Native Track Player exposes the capabilities and events you need to integrate with Android Auto's media browser protocol. This guide covers configuring the right `Capability` values in `updateOptions()`, handling voice search through the `RemotePlaySearch` event, and responding to connector lifecycle events so your UI stays in sync when a car connects and disconnects.
+
+<Note>
+  Android Auto integration requires a physical Android Auto–compatible head unit or the [Android Auto Desktop Head Unit (DHU)](https://developer.android.com/training/cars/testing) emulator for testing. You cannot test Android Auto integration on a standard Android emulator.
+</Note>
+
+## Required capabilities
+
+Android Auto discovers your app's supported actions through the capabilities you declare in `updateOptions()`. At a minimum you should declare play, pause, and skip capabilities so that the standard transport controls are available on the car display.
+
+```typescript
+import TrackPlayer, { Capability } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.Stop,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+    Capability.PlayFromId,
+    Capability.PlayFromSearch,
+  ],
+  progressUpdateEventInterval: 1,
+});
+```
+
+The full set of available capabilities is:
+
+| Capability | Description |
+|---|---|
+| `Capability.Play` | Show a play button |
+| `Capability.Pause` | Show a pause button |
+| `Capability.Stop` | Show a stop button |
+| `Capability.SkipToNext` | Show a skip-to-next button |
+| `Capability.SkipToPrevious` | Show a skip-to-previous button |
+| `Capability.SeekTo` | Enable a seek bar on the car display |
+| `Capability.JumpForward` | Show a jump-forward button |
+| `Capability.JumpBackward` | Show a jump-backward button |
+| `Capability.PlayFromId` | Enable browsing and playing by queue ID |
+| `Capability.PlayFromSearch` | Enable voice search playback |
+| `Capability.SetRating` | Enable rating/starring a track |
+
+## Voice search: RemotePlaySearch
+
+When a user asks their car's voice assistant to play something, Android Auto fires a `RemotePlaySearch` event (mapped to `Capability.PlayFromSearch`). Your playback service should handle this event to search your catalog and start playback.
+
+```typescript
+// src/services/PlaybackService.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+export const PlaybackService = async function () {
+  TrackPlayer.addEventListener(
+    Event.RemotePlaySearch,
+    async ({ query, focus }) => {
+      // `query` is the raw voice search string, e.g. "play jazz"
+      // `focus` hints at what the user wants: 'artist', 'album', 'playlist', etc.
+      const results = await searchYourCatalog(query, focus);
+
+      if (results.length === 0) {
+        return;
+      }
+
+      await TrackPlayer.reset();
+      await TrackPlayer.add(results);
+      await TrackPlayer.play();
+    }
+  );
+};
+```
+
+## Playing by ID: RemotePlayId
+
+Android Auto's media browser can display your queue or library and trigger playback of a specific item by its ID using the `RemotePlayId` event (mapped to `Capability.PlayFromId`).
+
+```typescript
+// src/services/PlaybackService.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+export const PlaybackService = async function () {
+  TrackPlayer.addEventListener(
+    Event.RemotePlayId,
+    async ({ id }) => {
+      // `id` is the string identifier of the track to play
+      const track = await fetchTrackById(id);
+
+      if (!track) {
+        return;
+      }
+
+      await TrackPlayer.reset();
+      await TrackPlayer.add([track]);
+      await TrackPlayer.play();
+    }
+  );
+};
+```
+
+## Connector events
+
+React Native Track Player emits events when Android Auto (or any Android media connector such as Android Automotive OS or Bluetooth) connects and disconnects. Use these to adjust your UI or pre-load content when a car display is active.
+
+```typescript
+// src/services/PlaybackService.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+export const PlaybackService = async function () {
+  TrackPlayer.addEventListener(
+    Event.AndroidConnectorConnected,
+    async () => {
+      // A car display or media controller has connected.
+      // Consider pre-loading the queue or fetching recommendations.
+      console.log('Android connector connected');
+    }
+  );
+
+  TrackPlayer.addEventListener(
+    Event.AndroidConnectorDisconnected,
+    async () => {
+      // The car display has disconnected.
+      console.log('Android connector disconnected');
+    }
+  );
+};
+```
+
+## Complete updateOptions configuration
+
+The following is a reference configuration suitable for an app that supports Android Auto with voice search and browsing:
+
+```typescript
+import TrackPlayer, {
+  Capability,
+  AppKilledPlaybackBehavior,
+} from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  // Transport controls available to Android Auto
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.Stop,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+    Capability.PlayFromId,
+    Capability.PlayFromSearch,
+  ],
+  // Buttons shown in compact/notification view (max 3)
+  // Fire progress events every second for the seek bar
+  progressUpdateEventInterval: 1,
+  android: {
+    // Keep playing when the user kills the app
+    appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+  },
+});
+```
+
+## Amazon FireOS
+
+Amazon's Fire TV and Fire tablet devices run a fork of Android called FireOS. FireOS does not pass Android CTS, so the standard Google ExoPlayer library used by React Native Track Player does not fully support it. FireOS 5 works reasonably well; FireOS 4 has significant issues.
+
+Amazon maintains a [ported version of ExoPlayer](https://github.com/amzn/exoplayer-amazon-port) that can be used as a drop-in replacement. To support both Google Play and Amazon Appstore in the same codebase, use Gradle product flavors to swap the ExoPlayer dependency per build target.
+
+<Steps>
+  <Step title="Add product flavors to app/build.gradle">
+    ```xml
+    android {
+      flavorDimensions "store"
+      productFlavors {
+        google {
+          dimension "store"
+        }
+        amazon {
+          dimension "store"
+        }
+      }
+    }
+    ```
+  </Step>
+  <Step title="Override the ExoPlayer dependency per flavor">
+    ```xml
+    dependencies {
+      compile (project(':react-native-track-player')) {
+        exclude group: 'com.google.android.exoplayer'
+      }
+      googleImplementation 'com.google.android.exoplayer:exoplayer-core:2.10.1'
+      amazonImplementation 'com.amazon.android:exoplayer-core:2.10.1'
+    }
+    ```
+  </Step>
+  <Step title="Add build scripts to package.json">
+    ```json
+    {
+      "scripts": {
+        "android-google": "react-native run-android --variant=googleDebug",
+        "android-amazon": "react-native run-android --variant=amazonDebug",
+        "android-release-google": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle && react-native run-android --variant=googleRelease",
+        "android-release-amazon": "react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle && react-native run-android --variant=amazonRelease"
+      }
+    }
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  You must choose an ExoPlayer version that Amazon has ported and that is close enough to the version React Native Track Player currently requires to compile. Check the [Amazon ExoPlayer port repository](https://github.com/amzn/exoplayer-amazon-port) for available versions before upgrading either dependency.
+</Note>

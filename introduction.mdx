@@ -1,0 +1,76 @@
+---
+title: "React Native Track Player: Audio for React Native"
+description: "React Native Track Player provides background playback, queue management, media controls, and streaming for Android, iOS, and Web."
+---
+
+React Native Track Player is the most capable audio playback library for React Native apps. It supports background audio, native media controls (lock screen, notifications, Bluetooth, Android Auto), adaptive bitrate streaming, caching, and a hooks-first API — all built on the React Native New Architecture.
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/getting-started/installation">
+    Install and configure for Android, iOS, and Web in minutes
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/getting-started/quickstart">
+    Build a working audio player in under 5 minutes
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/functions/lifecycle">
+    Full reference for all functions, hooks, events, and types
+  </Card>
+  <Card title="Guides" icon="book-open" href="/guides/expo">
+    Platform-specific guides for Expo, offline playback, and more
+  </Card>
+</CardGroup>
+
+## Why React Native Track Player?
+
+React Native Track Player is purpose-built for production music and podcast apps. Unlike generic audio libraries, it integrates natively with each platform's media system — giving your users the controls they expect on every device.
+
+<CardGroup cols={2}>
+  <Card title="Background Playback" icon="moon" href="/concepts/background-playback">
+    Audio keeps playing when the app is backgrounded or the screen locks
+  </Card>
+  <Card title="Media Controls" icon="circle-play" href="/concepts/media-controls">
+    Integrate with lock screen, notifications, Bluetooth, and Android Auto
+  </Card>
+  <Card title="Queue Management" icon="list-music" href="/concepts/queue-management">
+    Add, remove, reorder, and skip through tracks with a rich queue API
+  </Card>
+  <Card title="React Hooks" icon="brackets-curly" href="/api/hooks">
+    Built-in hooks for playback state, progress, and the active track
+  </Card>
+  <Card title="Streaming Support" icon="signal-stream" href="/guides/offline-playback">
+    HLS, DASH, SmoothStreaming, and local file playback out of the box
+  </Card>
+  <Card title="Expo Compatible" icon="mobile" href="/guides/expo">
+    Use with Expo development builds on iOS, Android, and Web
+  </Card>
+</CardGroup>
+
+## Quick example
+
+```typescript
+import TrackPlayer, { RepeatMode } from 'react-native-track-player';
+
+await TrackPlayer.setupPlayer();
+
+await TrackPlayer.add({
+  url: 'https://example.com/audio.mp3',
+  title: 'My Track',
+  artist: 'Artist Name',
+  artwork: 'https://example.com/cover.png',
+});
+
+TrackPlayer.setRepeatMode(RepeatMode.Queue);
+await TrackPlayer.play();
+```
+
+## Platform support
+
+| Platform | Support |
+|----------|---------|
+| Android  | Full support (Android Auto, background playback, notifications) |
+| iOS      | Full support (lock screen controls, Now Playing Center, AirPlay) |
+| Web      | Supported via [shaka-player](https://github.com/shaka-project/shaka-player) |
+
+<Note>
+  React Native Track Player is built on the **React Native New Architecture** (Turbo Modules). It requires React Native 0.68 or later.
+</Note>

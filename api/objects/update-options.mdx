@@ -1,0 +1,189 @@
+---
+title: "UpdateOptions — Media Controls Configuration"
+description: "UpdateOptions reference for TrackPlayer.updateOptions(). Covers capabilities, Android notification, iOS feedback buttons, jump intervals, and progress events."
+---
+
+`UpdateOptions` is the object you pass to `TrackPlayer.updateOptions()` to configure the system media controls, notification appearance, and related behaviour. All fields are optional — you only need to specify the ones you want to change, and you can call `updateOptions()` multiple times to change settings at runtime.
+
+```typescript
+import TrackPlayer, { Capability } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+  ],
+  notificationCapabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+  ],
+  progressUpdateEventInterval: 1,
+});
+```
+
+---
+
+## Capabilities
+
+<ParamField path="capabilities" type="Capability[]">
+  The set of media control actions the player advertises to the operating system. Each value in the array enables the corresponding remote-control event and, on Android, may add a button to the notification. See the [Capability enum](/api/constants#capability) for all values.
+</ParamField>
+
+<ParamField path="notificationCapabilities" type="Capability[]">
+  Controls which capability buttons appear in the Android persistent notification. When omitted, the notification mirrors `capabilities`. Use this to show a smaller set of controls in the notification while still supporting the full set via other surfaces (e.g. Bluetooth controls).
+
+  <Note>Android only. Has no effect on iOS.</Note>
+</ParamField>
+
+---
+
+## Rating
+
+<ParamField path="ratingType" type="RatingType">
+  The rating system used for the active track. Determines the UI presented in the Control Center (iOS) or notification (Android). See the [RatingType enum](/api/constants#ratingtype).
+</ParamField>
+
+---
+
+## Jump intervals
+
+<ParamField path="forwardJumpInterval" type="number">
+  The number of seconds to jump forward when `Capability.JumpForward` is triggered. Also used for the backward interval if `backwardJumpInterval` is not set.
+</ParamField>
+
+<ParamField path="backwardJumpInterval" type="number">
+  The number of seconds to jump backward when `Capability.JumpBackward` is triggered.
+</ParamField>
+
+---
+
+## Progress events
+
+<ParamField path="progressUpdateEventInterval" type="number">
+  How often, in seconds, the player fires `Event.PlaybackProgressUpdated`. Set to a positive number to receive periodic progress updates without polling. When `undefined` (the default), the event is not fired automatically.
+</ParamField>
+
+---
+
+## Android options
+
+<ParamField path="android" type="AndroidOptions">
+  Android-specific options for notification and playback behaviour.
+
+  <Expandable title="AndroidOptions fields">
+    <ParamField path="android.appKilledPlaybackBehavior" type="AppKilledPlaybackBehavior" default="AppKilledPlaybackBehavior.ContinuePlayback">
+      Defines what happens when the user removes the app from recents (force-quit). See the [AppKilledPlaybackBehavior enum](/api/constants#appkilledplaybackbehavior) for all values.
+    </ParamField>
+
+    <ParamField path="android.alwaysPauseOnInterruption" type="boolean" default="false">
+      When `true`, the `remote-duck` event fires on every audio interruption, causing the player to always pause. When `false`, the player only ducks the volume for brief interruptions.
+    </ParamField>
+
+    <ParamField path="android.stopForegroundGracePeriod" type="number" default="5">
+      Time in seconds the player waits before removing the foreground service after playback stops. If playback resumes within this window, the service stays in the foreground and the notification is not removed.
+    </ParamField>
+
+    <ParamField path="android.audioOffload" type="boolean">
+      Enables ExoPlayer's [audio offload](https://developer.android.com/media/media3/exoplayer/track-selection#audioOffload) mode, which offloads audio decoding to dedicated hardware and significantly reduces battery consumption during playback.
+    </ParamField>
+
+    <ParamField path="android.androidSkipSilence" type="boolean" default="false">
+      When `true`, enables ExoPlayer's silence-skipping parser, which trims silent sections from audio during playback.
+    </ParamField>
+
+    <ParamField path="android.shuffle" type="boolean" default="false">
+      When `true`, enables ExoPlayer's built-in shuffle mode.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField path="color" type="number">
+  The notification accent color as an ARGB hex integer (e.g. `0xFF1DB954` for Spotify green). Displayed as the notification background tint on supported Android versions.
+
+  <Note>Android only.</Note>
+</ParamField>
+
+---
+
+## iOS feedback buttons
+
+These options add Like, Dislike, and Bookmark buttons to the iOS Control Center. Each takes a `FeedbackOptions` object.
+
+<ParamField path="likeOptions" type="FeedbackOptions">
+  Configuration for the Like button in the iOS Control Center.
+
+  <Expandable title="FeedbackOptions fields">
+    <ParamField path="likeOptions.isActive" type="boolean" required>
+      Whether the button is shown in its active ("liked") state.
+    </ParamField>
+    <ParamField path="likeOptions.title" type="string" required>
+      The accessibility label for the button, used by VoiceOver.
+    </ParamField>
+  </Expandable>
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+<ParamField path="dislikeOptions" type="FeedbackOptions">
+  Configuration for the Dislike button in the iOS Control Center. Uses the same `FeedbackOptions` shape as `likeOptions`.
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+<ParamField path="bookmarkOptions" type="FeedbackOptions">
+  Configuration for the Bookmark button in the iOS Control Center. Uses the same `FeedbackOptions` shape as `likeOptions`.
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+---
+
+## Full example
+
+```typescript
+import TrackPlayer, {
+  Capability,
+  AppKilledPlaybackBehavior,
+} from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  // Capabilities
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+    Capability.JumpForward,
+    Capability.JumpBackward,
+  ],
+  notificationCapabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+  ],
+
+  // Jump intervals
+  forwardJumpInterval: 30,
+  backwardJumpInterval: 15,
+
+  // Progress events
+  progressUpdateEventInterval: 1,
+
+  // Android
+  android: {
+    appKilledPlaybackBehavior: AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
+    alwaysPauseOnInterruption: true,
+    stopForegroundGracePeriod: 5,
+  },
+
+  // iOS feedback buttons
+  likeOptions: { isActive: false, title: 'Like' },
+  dislikeOptions: { isActive: false, title: 'Dislike' },
+  bookmarkOptions: { isActive: false, title: 'Bookmark' },
+});
+```

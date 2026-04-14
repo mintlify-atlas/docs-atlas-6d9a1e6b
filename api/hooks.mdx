@@ -1,0 +1,331 @@
+---
+title: "React Hooks for Track Player State"
+description: "React hooks for subscribing to track player state in components: progress, playback state, active track, play-when-ready, playing status, and player events."
+---
+
+React Native Track Player provides a set of hooks for reading player state inside React components. Each hook subscribes to the relevant native events and updates automatically, so you don't need to call `addEventListener` or manage subscriptions manually.
+
+<AccordionGroup>
+
+<Accordion title="useProgress(updateInterval?)">
+
+Polls the player at a fixed interval and returns the current playback progress. The state is also reset when the active track changes.
+
+```typescript
+useProgress(updateInterval?: number): Progress
+```
+
+<ParamField body="updateInterval" type="number" default="1000">
+  How often, in milliseconds, to poll for updated progress. Defaults to `1000` (once per second).
+</ParamField>
+
+<ResponseField name="Progress" type="object">
+  <Expandable title="fields" defaultOpen>
+    <ResponseField name="position" type="number">
+      The current playback position in seconds.
+    </ResponseField>
+    <ResponseField name="buffered" type="number">
+      How far ahead the player has buffered, in seconds.
+    </ResponseField>
+    <ResponseField name="duration" type="number">
+      The total duration of the active track in seconds.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```tsx basic usage
+import React from 'react';
+import { Text, View } from 'react-native';
+import { useProgress } from 'react-native-track-player';
+
+const ProgressBar = () => {
+  const { position, buffered, duration } = useProgress();
+
+  return (
+    <View>
+      <Text>{position.toFixed(1)}s / {duration.toFixed(1)}s</Text>
+      <Text>Buffered: {buffered.toFixed(1)}s</Text>
+    </View>
+  );
+};
+```
+
+```tsx custom interval
+import React from 'react';
+import { Text } from 'react-native';
+import { useProgress } from 'react-native-track-player';
+
+const FastProgress = () => {
+  // Poll every 250ms for smoother UI updates
+  const { position, duration } = useProgress(250);
+
+  return <Text>{position.toFixed(2)} / {duration.toFixed(2)}</Text>;
+};
+```
+
+</CodeGroup>
+
+</Accordion>
+
+<Accordion title="usePlaybackState()">
+
+Returns the current playback state and updates the component whenever the state changes. While the initial state is being fetched from the native module, `state` is `undefined`.
+
+```typescript
+usePlaybackState(): PlaybackState | { state: undefined }
+```
+
+<ResponseField name="PlaybackState | { state: undefined }" type="object">
+  <Expandable title="fields" defaultOpen>
+    <ResponseField name="state" type="State | undefined">
+      The current playback state. `undefined` while the initial state is being fetched. See the [State enum](/api/constants#state) for all possible values.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```tsx play/pause button
+import React from 'react';
+import { Button } from 'react-native';
+import TrackPlayer, { usePlaybackState, State } from 'react-native-track-player';
+
+const PlayPauseButton = () => {
+  const { state } = usePlaybackState();
+  const isPlaying = state === State.Playing;
+
+  return (
+    <Button
+      title={isPlaying ? 'Pause' : 'Play'}
+      onPress={() => isPlaying ? TrackPlayer.pause() : TrackPlayer.play()}
+    />
+  );
+};
+```
+
+```tsx loading indicator
+import React from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { usePlaybackState, State } from 'react-native-track-player';
+
+const BufferingIndicator = () => {
+  const { state } = usePlaybackState();
+  const isBuffering = state === State.Buffering || state === State.Loading;
+
+  return (
+    <View>
+      {isBuffering && <ActivityIndicator />}
+    </View>
+  );
+};
+```
+
+</CodeGroup>
+
+<Note>
+  The returned object has `state: undefined` on initial render while the hook awaits the native module response. Guard against this before comparing with `State` values.
+</Note>
+
+</Accordion>
+
+<Accordion title="useActiveTrack()">
+
+Returns the currently active `Track` object and updates the component whenever the active track changes. Returns `undefined` if no track is loaded.
+
+```typescript
+useActiveTrack(): Track | undefined
+```
+
+<ResponseField name="Track | undefined" type="Track | undefined">
+  The currently active track object, or `undefined` if no track is loaded. The track object contains fields such as `id`, `url`, `title`, `artist`, `album`, and `artwork`.
+</ResponseField>
+
+<CodeGroup>
+
+```tsx now playing display
+import React from 'react';
+import { Text, View } from 'react-native';
+import { useActiveTrack } from 'react-native-track-player';
+
+const NowPlaying = () => {
+  const track = useActiveTrack();
+
+  if (!track) {
+    return <Text>No track loaded</Text>;
+  }
+
+  return (
+    <View>
+      <Text>{track.title}</Text>
+      <Text>{track.artist}</Text>
+    </View>
+  );
+};
+```
+
+</CodeGroup>
+
+</Accordion>
+
+<Accordion title="useTrackPlayerEvents(events, handler)">
+
+Subscribes to one or more player events inside a React component. The subscription is automatically removed when the component unmounts. The handler is kept up to date via a ref so it always has access to the latest closure values.
+
+```typescript
+useTrackPlayerEvents<T extends Event[]>(
+  events: T,
+  handler: (data: EventPayloadByEventWithType[T[number]]) => void
+): void
+```
+
+<ParamField body="events" type="Event[]" required>
+  An array of `Event` values to subscribe to. See the [events reference](/api/events) for all available events.
+</ParamField>
+
+<ParamField body="handler" type="function" required>
+  A callback invoked when any of the subscribed events fires. Receives the event payload with an added `type` field identifying which event fired.
+</ParamField>
+
+<CodeGroup>
+
+```tsx multiple events
+import React, { useState } from 'react';
+import { Text } from 'react-native';
+import { useTrackPlayerEvents, Event, State } from 'react-native-track-player';
+
+const StatusDisplay = () => {
+  const [status, setStatus] = useState('');
+
+  useTrackPlayerEvents([Event.PlaybackState, Event.PlaybackError], (event) => {
+    if (event.type === Event.PlaybackError) {
+      setStatus('Playback error occurred');
+    } else if (event.type === Event.PlaybackState) {
+      setStatus(`State: ${event.state}`);
+    }
+  });
+
+  return <Text>{status}</Text>;
+};
+```
+
+```tsx remote control
+import React from 'react';
+import TrackPlayer, { useTrackPlayerEvents, Event } from 'react-native-track-player';
+
+const RemoteControlHandler = () => {
+  useTrackPlayerEvents(
+    [Event.RemotePlay, Event.RemotePause, Event.RemoteNext, Event.RemotePrevious],
+    (event) => {
+      switch (event.type) {
+        case Event.RemotePlay:
+          TrackPlayer.play();
+          break;
+        case Event.RemotePause:
+          TrackPlayer.pause();
+          break;
+        case Event.RemoteNext:
+          TrackPlayer.skipToNext();
+          break;
+        case Event.RemotePrevious:
+          TrackPlayer.skipToPrevious();
+          break;
+      }
+    }
+  );
+
+  return null;
+};
+```
+
+</CodeGroup>
+
+<Warning>
+  In development mode, passing an invalid `Event` value logs a warning to the console with a list of valid events.
+</Warning>
+
+</Accordion>
+
+<Accordion title="usePlayWhenReady()">
+
+Returns the current value of the `playWhenReady` flag and updates the component whenever it changes. Returns `undefined` while the initial value is being fetched.
+
+```typescript
+usePlayWhenReady(): boolean | undefined
+```
+
+<ResponseField name="boolean | undefined" type="boolean | undefined">
+  `true` if the player is set to play when ready, `false` if it is paused, or `undefined` while the initial state is being loaded.
+</ResponseField>
+
+```tsx
+import React from 'react';
+import { Text } from 'react-native';
+import { usePlayWhenReady } from 'react-native-track-player';
+
+const PlayReadyStatus = () => {
+  const playWhenReady = usePlayWhenReady();
+
+  if (playWhenReady === undefined) {
+    return <Text>Loading...</Text>;
+  }
+
+  return <Text>{playWhenReady ? 'Will play when ready' : 'Paused'}</Text>;
+};
+```
+
+</Accordion>
+
+<Accordion title="useIsPlaying()">
+
+A convenience hook that derives a human-readable "is playing" status from the playback state and `playWhenReady` flag. Useful for deciding whether to show a Play or Pause button without having to interpret raw `State` values.
+
+```typescript
+useIsPlaying(): {
+  playing: boolean | undefined;
+  bufferingDuringPlay: boolean | undefined;
+}
+```
+
+<ResponseField name="playing" type="boolean | undefined">
+  `true` if the player is in a state that should be displayed as "playing" (i.e. `playWhenReady` is `true` and the state is not `Error`, `Ended`, or `None`). `undefined` while initial state is loading.
+</ResponseField>
+
+<ResponseField name="bufferingDuringPlay" type="boolean | undefined">
+  `true` if the player is buffering or loading while `playWhenReady` is `true`, indicating the user intends to play but the player is waiting for data. `undefined` while initial state is loading.
+</ResponseField>
+
+<CodeGroup>
+
+```tsx play/pause button
+import React from 'react';
+import { ActivityIndicator, Button, View } from 'react-native';
+import TrackPlayer, { useIsPlaying } from 'react-native-track-player';
+
+const PlayerControls = () => {
+  const { playing, bufferingDuringPlay } = useIsPlaying();
+
+  if (bufferingDuringPlay) {
+    return <ActivityIndicator />;
+  }
+
+  return (
+    <Button
+      title={playing ? 'Pause' : 'Play'}
+      onPress={() => playing ? TrackPlayer.pause() : TrackPlayer.play()}
+      disabled={playing === undefined}
+    />
+  );
+};
+```
+
+</CodeGroup>
+
+<Tip>
+  `useIsPlaying` is the recommended hook for driving a Play/Pause toggle button. It correctly handles the `Buffering` and `Loading` states so your button does not flicker while the player is preparing.
+</Tip>
+
+</Accordion>
+
+</AccordionGroup>

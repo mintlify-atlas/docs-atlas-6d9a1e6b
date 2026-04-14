@@ -1,0 +1,187 @@
+---
+title: "Lifecycle Functions — Setup and Registration"
+description: "Core lifecycle functions for initializing the React Native Track Player, registering the background playback service, and listening for player events."
+---
+
+Use these functions at the top level of your application to initialize the player, register your background service handler, and subscribe to player events. Call `setupPlayer` once before any other API calls and register your service immediately after `AppRegistry.registerComponent`.
+
+<AccordionGroup>
+
+<Accordion title="setupPlayer(options?)">
+
+Initializes the player with the specified options. You must call this function before using any other part of the API. Do not call it more than once in the lifetime of your app.
+
+<Warning>
+  On Android, `setupPlayer` must be called while the app is in the foreground. If the app is in the background the call will throw an error with code `android_cannot_setup_player_in_background`. Wait for the app to return to the foreground before retrying.
+</Warning>
+
+```typescript
+setupPlayer(options?: PlayerOptions): Promise<void>
+```
+
+<ParamField body="options" type="PlayerOptions">
+  Configuration for the player. All fields are optional.
+
+  <Expandable title="PlayerOptions fields">
+    <ParamField body="minBuffer" type="number">
+      Minimum time in seconds that must be buffered before playback can begin or continue. Defaults to 15 on Android and automatic on iOS. Supported on Android and iOS.
+    </ParamField>
+    <ParamField body="maxBuffer" type="number">
+      Maximum time in seconds to keep in the buffer. Defaults to 50. Android only.
+    </ParamField>
+    <ParamField body="playBuffer" type="number">
+      Minimum buffered time in seconds required to start playing. Defaults to 2.5. Android only.
+    </ParamField>
+    <ParamField body="backBuffer" type="number">
+      Time in seconds to retain in the buffer behind the current playhead. Defaults to 0. Android only.
+    </ParamField>
+    <ParamField body="maxCacheSize" type="number">
+      Maximum cache size in kilobytes. Defaults to 0 (disabled). Android only.
+    </ParamField>
+    <ParamField body="androidAudioContentType" type="AndroidAudioContentType">
+      The audio content type indicating how audio is used in your app. Defaults to `AndroidAudioContentType.Music`. Android only.
+    </ParamField>
+    <ParamField body="iosCategory" type="IOSCategory">
+      The [AVAudioSession category](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616615-category) to apply on `play()`. Defaults to `IOSCategory.Playback`. iOS only.
+    </ParamField>
+    <ParamField body="iosCategoryOptions" type="IOSCategoryOptions[]">
+      The [AVAudioSession category options](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616503-categoryoptions) to apply on `play()`. Defaults to `[]`. iOS only.
+    </ParamField>
+    <ParamField body="iosCategoryMode" type="IOSCategoryMode">
+      The [AVAudioSession mode](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616508-mode) to apply on `play()`. Defaults to `default`. iOS only.
+    </ParamField>
+    <ParamField body="autoHandleInterruptions" type="boolean">
+      When `true`, the player automatically handles audio interruptions (e.g. phone calls). Defaults to `false`. Supported on Android and iOS.
+    </ParamField>
+    <ParamField body="autoUpdateMetadata" type="boolean">
+      When `true`, the player automatically updates Now Playing metadata in the system notification and control center. Defaults to `true`. Supported on Android and iOS.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the player has finished initializing.
+</ResponseField>
+
+```typescript
+import TrackPlayer, { IOSCategory } from 'react-native-track-player';
+
+await TrackPlayer.setupPlayer({
+  minBuffer: 30,
+  maxBuffer: 60,
+  iosCategory: IOSCategory.Playback,
+  autoHandleInterruptions: true,
+});
+```
+
+</Accordion>
+
+<Accordion title="registerPlaybackService(factory)">
+
+Registers the background playback service. The service runs for as long as the player is active, including when the app is in the background.
+
+Call this function once, immediately after registering your React application with `AppRegistry`. Use the service to attach event handlers that must remain active in the background.
+
+```typescript
+registerPlaybackService(factory: () => ServiceHandler): void
+```
+
+<ParamField body="factory" type="() => ServiceHandler" required>
+  A function that returns an async service function. On Android this is registered as a headless task. On iOS it runs in the next tick via `setImmediate`. On web it is invoked immediately.
+</ParamField>
+
+<CodeGroup>
+
+```typescript index.js
+import { AppRegistry } from 'react-native';
+import TrackPlayer from 'react-native-track-player';
+import App from './App';
+import { PlaybackService } from './service';
+
+AppRegistry.registerComponent('MyApp', () => App);
+TrackPlayer.registerPlaybackService(() => PlaybackService);
+```
+
+```typescript service.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+export async function PlaybackService() {
+  TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
+  TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+  TrackPlayer.addEventListener(Event.RemoteStop, () => TrackPlayer.stop());
+  TrackPlayer.addEventListener(Event.RemoteNext, () => TrackPlayer.skipToNext());
+  TrackPlayer.addEventListener(Event.RemotePrevious, () => TrackPlayer.skipToPrevious());
+}
+```
+
+</CodeGroup>
+
+</Accordion>
+
+<Accordion title="addEventListener(event, listener)">
+
+Subscribes to a player event. Returns a subscription object with a `remove()` method that you must call to clean up when the listener is no longer needed.
+
+```typescript
+addEventListener<T extends Event>(
+  event: T,
+  listener: EventPayloadByEvent[T] extends never
+    ? () => void
+    : (event: EventPayloadByEvent[T]) => void
+): EmitterSubscription
+```
+
+<ParamField body="event" type="Event" required>
+  The event to subscribe to. See the [events reference](/api/events) for all available values.
+</ParamField>
+
+<ParamField body="listener" type="function" required>
+  The callback invoked when the event fires. Receives the event payload as its argument, typed according to the specific event.
+</ParamField>
+
+<ResponseField name="EmitterSubscription" type="EmitterSubscription">
+  A subscription object. Call `.remove()` to unsubscribe.
+</ResponseField>
+
+```typescript
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+const subscription = TrackPlayer.addEventListener(Event.PlaybackState, ({ state }) => {
+  console.log('Playback state changed:', state);
+});
+
+// Later, when done listening:
+subscription.remove();
+```
+
+<Note>
+  When using `addEventListener` inside a React component, prefer the `useTrackPlayerEvents` hook which handles cleanup automatically on unmount.
+</Note>
+
+</Accordion>
+
+<Accordion title="reset()">
+
+Stops playback and clears the queue. The player returns to its initial idle state. All tracks are removed and progress is reset to zero.
+
+```typescript
+reset(): Promise<void>
+```
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the player has been fully reset.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.reset();
+```
+
+<Warning>
+  `reset()` removes all tracks from the queue. To stop playback without clearing the queue, use `pause()` or `stop()` instead.
+</Warning>
+
+</Accordion>
+
+</AccordionGroup>

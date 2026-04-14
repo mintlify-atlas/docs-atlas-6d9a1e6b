@@ -1,0 +1,142 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "React Native Track Player",
+  "projectDescription": "A fully-featured audio player library for React Native with background playback, media controls, queue management, and support for Android, iOS, and Web.",
+  "theme": "luma",
+  "primaryColor": "#040404",
+  "lightColor": null,
+  "darkColor": "#040404",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started/installation",
+              "getting-started/quickstart",
+              "getting-started/playback-service"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/queue-management",
+              "concepts/background-playback",
+              "concepts/media-controls",
+              "concepts/events"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/expo",
+              "guides/offline-playback",
+              "guides/sleep-timers",
+              "guides/android-auto",
+              "guides/progress-tracking"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "troubleshooting",
+              "migration/v4-to-v5"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Functions",
+            "pages": [
+              "api/functions/lifecycle",
+              "api/functions/queue",
+              "api/functions/player"
+            ]
+          },
+          {
+            "group": "Hooks",
+            "pages": [
+              "api/hooks"
+            ]
+          },
+          {
+            "group": "Events & Constants",
+            "pages": [
+              "api/events",
+              "api/constants"
+            ]
+          },
+          {
+            "group": "Objects & Types",
+            "pages": [
+              "api/objects/track",
+              "api/objects/player-options",
+              "api/objects/update-options",
+              "api/objects/playback-state"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Background audio playback on Android, iOS, and Web",
+    "Queue management with add, remove, skip, and reorder support",
+    "Media controls integration (lock screen, notifications, Bluetooth, Android Auto)",
+    "React Hooks API for progress, playback state, and active track",
+    "Adaptive bitrate streaming (HLS, DASH, SmoothStreaming)",
+    "Caching support for offline playback",
+    "Repeat modes (Off, Track, Queue)",
+    "Built on React Native New Architecture (Turbo Modules)",
+    "Expo compatibility via development builds",
+    "Web support via shaka-player"
+  ],
+  "publicApiSurface": [
+    "TrackPlayer.setupPlayer(options)",
+    "TrackPlayer.registerPlaybackService(factory)",
+    "TrackPlayer.add(tracks, insertBeforeIndex?)",
+    "TrackPlayer.load(track)",
+    "TrackPlayer.remove(index | indexes)",
+    "TrackPlayer.skip(index, initialPosition?)",
+    "TrackPlayer.skipToNext(initialPosition?)",
+    "TrackPlayer.skipToPrevious(initialPosition?)",
+    "TrackPlayer.play()",
+    "TrackPlayer.pause()",
+    "TrackPlayer.stop()",
+    "TrackPlayer.reset()",
+    "TrackPlayer.seekTo(position)",
+    "TrackPlayer.seekBy(offset)",
+    "TrackPlayer.setVolume(level)",
+    "TrackPlayer.setRate(rate)",
+    "TrackPlayer.setRepeatMode(mode)",
+    "TrackPlayer.setQueue(tracks)",
+    "TrackPlayer.updateOptions(options)",
+    "TrackPlayer.updateMetadataForTrack(trackIndex, metadata)",
+    "TrackPlayer.getPlaybackState()",
+    "TrackPlayer.getProgress()",
+    "TrackPlayer.getQueue()",
+    "TrackPlayer.getActiveTrack()",
+    "TrackPlayer.getActiveTrackIndex()",
+    "TrackPlayer.addEventListener(event, listener)",
+    "useProgress(interval?)",
+    "usePlaybackState()",
+    "useActiveTrack()",
+    "useTrackPlayerEvents(events, handler)",
+    "usePlayWhenReady()",
+    "useIsPlaying()",
+    "Event (enum)",
+    "State (enum)",
+    "RepeatMode (enum)",
+    "Capability (enum)",
+    "TrackType (enum)",
+    "AppKilledPlaybackBehavior (enum)",
+    "IOSCategory (enum)",
+    "RatingType (enum)"
+  ]
+}

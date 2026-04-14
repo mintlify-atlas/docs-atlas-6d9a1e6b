@@ -1,0 +1,219 @@
+---
+title: "Audio Queue Management in React Native Track Player"
+description: "Learn how to add, remove, reorder, and navigate tracks in the playback queue, set repeat modes, and respond to queue lifecycle events."
+---
+
+The queue is the ordered list of `Track` objects that React Native Track Player plays through sequentially. Every track you add gets a zero-based index, and one track at a time is designated as the _active_ track. You manipulate the queue through a set of async functions, all of which operate on the native layer and return `Promise`s.
+
+## Building the queue
+
+### `add()`
+
+Appends one or more tracks to the end of the queue. Pass an optional `insertBeforeIndex` to splice them in at a specific position.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const track1 = {
+  url: 'http://example.com/avaritia.mp3',
+  title: 'Avaritia',
+  artist: 'deadmau5',
+  album: 'while(1<2)',
+  artwork: 'http://example.com/cover.png',
+  duration: 402,
+};
+
+const track2 = {
+  url: require('./coelacanth.ogg'),
+  title: 'Coelacanth I',
+  artist: 'deadmau5',
+  artwork: require('./cover.jpg'),
+  duration: 166,
+};
+
+// Append both tracks to the end of the queue
+await TrackPlayer.add([track1, track2]);
+
+// Insert a track before index 1 (i.e., second position)
+await TrackPlayer.add(track2, 1);
+```
+
+### `load()`
+
+Replaces the currently active track with a new one, or loads the first track if the queue is empty. Unlike `add()`, this does not append — it replaces the active slot.
+
+```typescript
+await TrackPlayer.load({
+  url: 'http://example.com/ice-age.mp3',
+  title: 'Ice Age',
+  artist: 'deadmau5',
+  duration: 411,
+});
+```
+
+### `setQueue()`
+
+Replaces the entire queue with a new array of tracks. This is useful for fully resetting the queue in one call.
+
+```typescript
+await TrackPlayer.setQueue([track1, track2]);
+```
+
+## Reading queue state
+
+### `getQueue()`
+
+Returns the full array of `Track` objects currently in the queue.
+
+```typescript
+const tracks = await TrackPlayer.getQueue();
+console.log(`Queue length: ${tracks.length}`);
+console.log(`First track: ${tracks[0].title}`);
+```
+
+### `getActiveTrack()`
+
+Returns the currently active `Track` object, or `undefined` if there is no active track.
+
+```typescript
+const track = await TrackPlayer.getActiveTrack();
+if (track) {
+  console.log(`Now playing: ${track.title} by ${track.artist}`);
+}
+```
+
+### `getActiveTrackIndex()`
+
+Returns the zero-based index of the active track in the queue, or `undefined` if there is no active track.
+
+```typescript
+const index = await TrackPlayer.getActiveTrackIndex();
+console.log(`Active track is at index ${index}`);
+```
+
+## Modifying the queue
+
+### `remove()`
+
+Removes one or more tracks by their indexes. If the active track is removed, the next track becomes active. If it was the last track, the first track becomes active.
+
+```typescript
+// Remove a single track at index 2
+await TrackPlayer.remove(2);
+
+// Remove multiple tracks at once
+await TrackPlayer.remove([0, 3, 5]);
+```
+
+### `move()`
+
+Moves a track from one index to another within the queue. If `toIndex` is beyond the end of the queue, the track moves to the last position.
+
+```typescript
+// Move the track at index 0 to index 3
+await TrackPlayer.move(0, 3);
+```
+
+### `removeUpcomingTracks()`
+
+Clears all tracks after the currently active track. The active track itself is not affected.
+
+```typescript
+await TrackPlayer.removeUpcomingTracks();
+```
+
+## Navigating the queue
+
+### `skip()`
+
+Jumps directly to a track at the given index. Pass an optional `initialPosition` (in seconds) to begin playback from a specific point.
+
+```typescript
+// Skip to the track at index 4
+await TrackPlayer.skip(4);
+
+// Skip to index 4 and start at 30 seconds in
+await TrackPlayer.skip(4, 30);
+```
+
+### `skipToNext()`
+
+Advances to the next track in the queue. Optionally start from a given position.
+
+```typescript
+await TrackPlayer.skipToNext();
+```
+
+### `skipToPrevious()`
+
+Goes back to the previous track. Optionally start from a given position.
+
+```typescript
+await TrackPlayer.skipToPrevious();
+```
+
+## Repeat mode
+
+The `RepeatMode` enum controls what happens when the queue reaches its end.
+
+| Value | Behavior |
+|-------|----------|
+| `RepeatMode.Off` | Playback stops after the last track finishes. |
+| `RepeatMode.Track` | The current track repeats indefinitely. |
+| `RepeatMode.Queue` | The entire queue loops from the beginning after the last track. |
+
+### `setRepeatMode()` and `getRepeatMode()`
+
+```typescript
+import TrackPlayer, { RepeatMode } from 'react-native-track-player';
+
+// Loop the whole queue
+await TrackPlayer.setRepeatMode(RepeatMode.Queue);
+
+// Loop only the current track
+await TrackPlayer.setRepeatMode(RepeatMode.Track);
+
+// Turn off repeat
+await TrackPlayer.setRepeatMode(RepeatMode.Off);
+
+// Read the current mode
+const mode = await TrackPlayer.getRepeatMode();
+```
+
+<Note>
+`setRepeatMode()` returns the new `RepeatMode` value after the change is applied.
+</Note>
+
+## Listening to queue events
+
+You can react to queue changes by subscribing to the relevant playback events from your playback service or a component.
+
+### `PlaybackActiveTrackChanged`
+
+Fired whenever the active track changes — including when the queue first starts playing, when `skip()` is called, or when a track ends and the next one begins.
+
+```typescript
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, (event) => {
+  console.log('Previous track index:', event.lastIndex);
+  console.log('Previous track position:', event.lastPosition, 'seconds');
+  console.log('New track index:', event.index);
+  console.log('New track title:', event.track?.title);
+});
+```
+
+### `PlaybackQueueEnded`
+
+Fired when the queue reaches its end and `RepeatMode.Off` is active. The event provides the index and position of the last track that was playing.
+
+```typescript
+TrackPlayer.addEventListener(Event.PlaybackQueueEnded, (event) => {
+  console.log('Queue ended at track index:', event.track);
+  console.log('Position when queue ended:', event.position, 'seconds');
+});
+```
+
+<Tip>
+Event listeners registered inside the [playback service](/getting-started/playback-service) continue to fire even while your app is in the background or its UI has been unmounted by React Native.
+</Tip>

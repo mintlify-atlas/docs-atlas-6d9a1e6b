@@ -1,0 +1,194 @@
+---
+title: "PlaybackState and Progress — Player Status Types"
+description: "Reference for PlaybackState, Progress, and the State enum. Shows how to read player status with getPlaybackState(), usePlaybackState(), and useProgress()."
+---
+
+Two types describe the runtime status of the player: `PlaybackState` reports what the player is currently doing (and any error that occurred), while `Progress` reports how far through the active track the playhead is and how much has been buffered.
+
+---
+
+## PlaybackState
+
+`PlaybackState` is a discriminated union returned by `TrackPlayer.getPlaybackState()` and the `usePlaybackState()` hook.
+
+```typescript
+type PlaybackState =
+  | { state: Exclude<State, State.Error> }
+  | { state: State.Error; error: PlaybackErrorEvent };
+```
+
+<ParamField path="state" type="State" required>
+  The current playback state. See [State values](#state-values) below for all possible states.
+</ParamField>
+
+<ParamField path="error" type="PlaybackErrorEvent">
+  Present only when `state` is `State.Error`. Contains a `code` (string) and a human-readable `message` (string) describing what went wrong.
+
+  <Expandable title="PlaybackErrorEvent fields">
+    <ParamField path="error.code" type="string">
+      A platform-specific error code identifying the type of failure.
+    </ParamField>
+    <ParamField path="error.message" type="string">
+      A human-readable description of the error.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+---
+
+## State values
+
+The `State` enum describes every possible player lifecycle state. Import it directly from the package.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `State.None` | `'none'` | No media is currently loaded. |
+| `State.Ready` | `'ready'` | Media is loaded and the player is paused, ready to start. |
+| `State.Playing` | `'playing'` | The player is actively playing. |
+| `State.Paused` | `'paused'` | The player is paused. |
+| `State.Stopped` | `'stopped'` | The player has been stopped. |
+| `State.Loading` | `'loading'` | The initial load of the item is in progress. |
+| `State.Buffering` | `'buffering'` | The player is fetching more data before it can continue playing. |
+| `State.Error` | `'error'` | Playback failed. The `error` field is populated. Call `retry()` or `play()` to recover. |
+| `State.Ended` | `'ended'` | Playback stopped because the end of the queue was reached. |
+
+---
+
+## Checking state imperatively
+
+Use `TrackPlayer.getPlaybackState()` when you need the current state outside a React component.
+
+```typescript
+import TrackPlayer, { State } from 'react-native-track-player';
+
+const { state } = await TrackPlayer.getPlaybackState();
+
+if (state === State.Playing) {
+  console.log('Currently playing');
+}
+
+if (state === State.Error) {
+  const { state: errState, error } = await TrackPlayer.getPlaybackState() as {
+    state: State.Error;
+    error: { code: string; message: string };
+  };
+  console.error(`Playback error ${errState}: ${error.code} — ${error.message}`);
+  await TrackPlayer.retry();
+}
+```
+
+---
+
+## usePlaybackState()
+
+Subscribe to state changes inside a React component. The hook returns `{ state: undefined }` on the initial render while the native module response is pending.
+
+```typescript
+usePlaybackState(): PlaybackState | { state: undefined }
+```
+
+```tsx
+import React from 'react';
+import { Button } from 'react-native';
+import TrackPlayer, { usePlaybackState, State } from 'react-native-track-player';
+
+const PlayPauseButton = () => {
+  const { state } = usePlaybackState();
+
+  // Guard against the initial undefined state
+  if (state === undefined) return null;
+
+  const isPlaying = state === State.Playing;
+
+  return (
+    <Button
+      title={isPlaying ? 'Pause' : 'Play'}
+      onPress={() => (isPlaying ? TrackPlayer.pause() : TrackPlayer.play())}
+    />
+  );
+};
+```
+
+<Note>
+  `state` is `undefined` on the first render while the hook awaits the native module. Always guard against `undefined` before comparing with `State` values.
+</Note>
+
+---
+
+## Progress
+
+`Progress` describes the position of the playhead and how much of the track has been buffered. All values are in seconds.
+
+```typescript
+interface Progress {
+  position: number;
+  duration: number;
+  buffered: number;
+}
+```
+
+<ParamField path="position" type="number" required>
+  The current playback position of the active track in seconds.
+</ParamField>
+
+<ParamField path="duration" type="number" required>
+  The total duration of the active track in seconds.
+</ParamField>
+
+<ParamField path="buffered" type="number" required>
+  How far ahead the player has buffered, in seconds. Useful for rendering a buffered-progress indicator.
+</ParamField>
+
+---
+
+## getProgress()
+
+Returns the current progress snapshot outside a React component.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const { position, duration, buffered } = await TrackPlayer.getProgress();
+console.log(`${position.toFixed(1)}s / ${duration.toFixed(1)}s (buffered: ${buffered.toFixed(1)}s)`);
+```
+
+---
+
+## useProgress()
+
+Subscribe to progress updates inside a React component. The hook polls the native module at a configurable interval and resets when the active track changes.
+
+```typescript
+useProgress(updateInterval?: number): Progress
+```
+
+<ParamField path="updateInterval" type="number" default="1000">
+  How often, in milliseconds, to poll for a progress update. Defaults to `1000` (once per second).
+</ParamField>
+
+```tsx
+import React from 'react';
+import { Text, View } from 'react-native';
+import { useProgress } from 'react-native-track-player';
+
+const ProgressBar = () => {
+  const { position, buffered, duration } = useProgress();
+
+  const progress = duration > 0 ? position / duration : 0;
+  const bufferProgress = duration > 0 ? buffered / duration : 0;
+
+  return (
+    <View>
+      <Text>
+        {position.toFixed(1)}s / {duration.toFixed(1)}s
+      </Text>
+      <Text>Buffered to: {buffered.toFixed(1)}s ({(bufferProgress * 100).toFixed(0)}%)</Text>
+    </View>
+  );
+};
+```
+
+```tsx
+// Poll more frequently for a smoother scrubber UI
+const { position, duration } = useProgress(250);
+```

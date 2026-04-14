@@ -1,0 +1,180 @@
+---
+title: "Using React Native Track Player with Expo"
+description: "Set up React Native Track Player in an Expo project. Covers dev builds, custom entry points, web support, HTTP streaming, and background audio config."
+---
+
+React Native Track Player works with Expo, but it requires a development build — Expo Go is not supported because the library ships native code that Expo Go does not include. This guide walks through everything you need to configure: a development build, a custom entry point that registers the playback service, web support, Android HTTP streaming, and background audio on both platforms.
+
+<Warning>
+  Expo Go does not support React Native Track Player. You must use a [development build](https://docs.expo.dev/clients/getting-started/) to run this library. If you try to run the library inside Expo Go, it will fail at runtime with a native module error.
+</Warning>
+
+## Development build
+
+A [Dev Client](https://docs.expo.dev/more/glossary-of-terms/#dev-clients) is required in order to use this package. Create a development build for your Expo app and then install React Native Track Player:
+
+<Tabs>
+  <Tab title="npm">
+
+```bash
+npm install react-native-track-player
+```
+
+  </Tab>
+  <Tab title="yarn">
+
+```bash
+yarn add react-native-track-player
+```
+
+  </Tab>
+</Tabs>
+
+After installing, build a development client with `eas build --profile development` or `expo run:android` / `expo run:ios` to compile the native code.
+
+## Custom entry point
+
+The playback service must be registered from the app's [entry point](https://docs.expo.dev/more/glossary-of-terms/#entry-point) so that it is available when the player runs headlessly in the background. By default Expo points to an entry file inside `node_modules/expo`. You need to copy that file into your project so you can add the playback service registration to it.
+
+<Steps>
+  <Step title="Copy the default entry point">
+    Run this from the root of your project:
+
+    ```bash
+    cp node_modules/expo/AppEntry.js AppEntry.js
+    ```
+  </Step>
+  <Step title="Update the main field in package.json">
+    Change the `"main"` field in `package.json` to point at your new file:
+
+    ```json
+    {
+      "main": "AppEntry.js"
+    }
+    ```
+  </Step>
+  <Step title="Register the playback service in AppEntry.js">
+    Open `AppEntry.js` and add the `TrackPlayer.registerPlaybackService` call alongside the existing `AppRegistry.registerComponent` call:
+
+    ```tsx
+    // AppEntry.js
+    import 'expo/build/Expo.fx';
+    import { registerRootComponent } from 'expo';
+    import { Platform } from 'react-native';
+    import { activateKeepAwake } from 'expo-keep-awake';
+    import TrackPlayer from 'react-native-track-player';
+    import { PlaybackService } from './src/services/PlaybackService';
+
+    if (__DEV__) {
+      activateKeepAwake();
+    }
+
+    TrackPlayer.registerPlaybackService(() => PlaybackService);
+
+    import App from './App';
+    registerRootComponent(App);
+    ```
+
+    Replace `./src/services/PlaybackService` with the actual path to your playback service module.
+  </Step>
+</Steps>
+
+## Web support
+
+Expo web does not currently support dynamic imports, which React Native Track Player uses internally for SSR compatibility. To use the web build via Expo, install `@expo/metro-runtime` and import it at the root of your app.
+
+<Steps>
+  <Step title="Install @expo/metro-runtime">
+    <Tabs>
+      <Tab title="npm">
+
+```bash
+npm install --save @expo/metro-runtime
+```
+
+      </Tab>
+      <Tab title="yarn">
+
+```bash
+yarn add @expo/metro-runtime
+```
+
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Import it in your app root">
+    Add the import at the very top of your `App.tsx` (or `App.js`) before any other imports:
+
+    ```tsx
+    // App.tsx
+    import '@expo/metro-runtime';
+    // ... rest of your imports
+    ```
+  </Step>
+</Steps>
+
+## HTTP streaming on Android
+
+On newer versions of Android (API 28+), HTTP (non-HTTPS) network traffic is blocked by default in production builds. This restriction does not apply in debug builds, which can make it hard to diagnose. If you need to stream audio over plain HTTP, you must explicitly allow cleartext traffic.
+
+<Note>
+  This only affects production builds targeting Android API 28 and above. Development builds are not affected by this restriction.
+</Note>
+
+<Steps>
+  <Step title="Install expo-build-properties">
+
+```bash
+expo install expo-build-properties
+```
+
+  </Step>
+  <Step title="Enable cleartext traffic in app.json">
+    Add the plugin configuration to your `app.json`:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}
+```
+
+  </Step>
+</Steps>
+
+## Background audio
+
+Background audio requires platform-specific configuration on both iOS and Android.
+
+<Tabs>
+  <Tab title="iOS">
+    Enable audio playback in the background by adding the `UIBackgroundModes` key to your `app.json`. Expo provides a built-in config plugin for this:
+
+```json
+{
+  "expo": {
+    "ios": {
+      "infoPlist": {
+        "UIBackgroundModes": ["audio"]
+      }
+    }
+  }
+}
+```
+
+    Refer to the [Expo Audio background documentation](https://docs.expo.dev/versions/latest/sdk/audio/#playing-or-recording-audio-in-background) for the full setup.
+  </Tab>
+  <Tab title="Android">
+    Android background audio works without extra configuration by default — the player continues running even after the user moves the app to the background or swipes it from recents. You can control this behavior using `AppKilledPlaybackBehavior` in `updateOptions()`. See the [background playback guide](/concepts/background-playback) for details on the available options.
+  </Tab>
+</Tabs>

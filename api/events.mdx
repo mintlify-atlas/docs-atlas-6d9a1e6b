@@ -1,0 +1,485 @@
+---
+title: "Event Reference — All Playback and Remote Events"
+description: "Complete reference for all events emitted by React Native Track Player, including playback lifecycle, remote control, metadata, and Android connector events."
+---
+
+Events are emitted by the player when its state changes, when the user interacts with system media controls, or when metadata is received. Subscribe to events using `addEventListener` or the `useTrackPlayerEvents` hook.
+
+```typescript
+import { Event } from 'react-native-track-player';
+```
+
+All event string values are available through the `Event` enum. The sections below group related events and document their payloads.
+
+## Playback events
+
+Events that reflect changes in player state and progress.
+
+<AccordionGroup>
+
+<Accordion title="PlaybackState">
+
+**Value:** `'playback-state'`
+
+Fired whenever the playback state of the player changes, for example when playback starts, pauses, buffers, or encounters an error.
+
+<ResponseField name="state" type="State">
+  The new playback state. See the [State enum](/api/constants#state) for all possible values.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.PlaybackState, ({ state }) => {
+  console.log('New state:', state);
+});
+```
+
+</Accordion>
+
+<Accordion title="PlaybackError">
+
+**Value:** `'playback-error'`
+
+Fired when a playback error occurs. After this event the player enters `State.Error`. Call `TrackPlayer.retry()` or `TrackPlayer.play()` to attempt recovery.
+
+<ResponseField name="code" type="string">
+  A platform-specific error code identifying the type of failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  A human-readable description of the error.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.PlaybackError, ({ code, message }) => {
+  console.error(`Playback error [${code}]: ${message}`);
+});
+```
+
+</Accordion>
+
+<Accordion title="PlaybackQueueEnded">
+
+**Value:** `'playback-queue-ended'`
+
+Fired after playback has paused because the last track in the queue finished playing.
+
+<ResponseField name="track" type="number">
+  The index of the last track that was played. May be `null`.
+</ResponseField>
+
+<ResponseField name="position" type="number">
+  The playback position in seconds at which the last track ended.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.PlaybackQueueEnded, ({ track, position }) => {
+  console.log(`Queue ended at track ${track}, position ${position}s`);
+});
+```
+
+</Accordion>
+
+<Accordion title="PlaybackActiveTrackChanged">
+
+**Value:** `'playback-active-track-changed'`
+
+Fired when a different track becomes active, or when there is no longer an active track. Includes full track objects for both the previous and new active tracks.
+
+<ResponseField name="lastIndex" type="number | undefined">
+  The queue index of the previously active track, or `undefined` if there was none.
+</ResponseField>
+
+<ResponseField name="lastTrack" type="Track | undefined">
+  The full track object that was previously active, or `undefined`.
+</ResponseField>
+
+<ResponseField name="lastPosition" type="number">
+  The playback position in seconds of the previously active track.
+</ResponseField>
+
+<ResponseField name="index" type="number | undefined">
+  The queue index of the newly active track, or `undefined` if there is no longer an active track.
+</ResponseField>
+
+<ResponseField name="track" type="Track | undefined">
+  The full track object that is now active, or `undefined` if there is no longer an active track.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, ({ track, lastTrack }) => {
+  console.log('Now playing:', track?.title);
+  console.log('Was playing:', lastTrack?.title);
+});
+```
+
+</Accordion>
+
+<Accordion title="PlaybackPlayWhenReadyChanged">
+
+**Value:** `'playback-play-when-ready-changed'`
+
+Fired when the `playWhenReady` property changes, such as when `play()`, `pause()`, or `setPlayWhenReady()` is called.
+
+<ResponseField name="playWhenReady" type="boolean">
+  The new value of `playWhenReady`.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.PlaybackPlayWhenReadyChanged, ({ playWhenReady }) => {
+  console.log('Play when ready:', playWhenReady);
+});
+```
+
+</Accordion>
+
+<Accordion title="PlaybackProgressUpdated">
+
+**Value:** `'playback-progress-updated'`
+
+Fired at the interval specified by `progressUpdateEventInterval` in `updateOptions`, but only while the player is actively playing. Set `progressUpdateEventInterval` to a non-zero value to enable this event.
+
+<ResponseField name="position" type="number">
+  The current playback position in seconds.
+</ResponseField>
+
+<ResponseField name="duration" type="number">
+  The total duration of the current track in seconds.
+</ResponseField>
+
+<ResponseField name="buffered" type="number">
+  How far ahead the player has buffered, in seconds.
+</ResponseField>
+
+<ResponseField name="track" type="number">
+  The queue index of the current track.
+</ResponseField>
+
+<Note>
+  This event is only emitted when `progressUpdateEventInterval` is set to a positive number in `updateOptions`. For progress in React components, prefer the `useProgress` hook instead.
+</Note>
+
+</Accordion>
+
+<Accordion title="PlaybackResume">
+
+**Value:** `'android-playback-resume'`
+
+Fired on Android when the media player is resumed by the system via the Media3 playback resumption API. This typically requires a headless task setup. Not available on iOS or web.
+
+</Accordion>
+
+</AccordionGroup>
+
+## Remote events
+
+Events triggered by the user interacting with system media controls such as lock screen buttons, the Now Playing widget, Bluetooth device controls, Android Auto, or CarPlay.
+
+<AccordionGroup>
+
+<Accordion title="RemotePlay">
+
+**Value:** `'remote-play'`
+
+Fired when the user presses the play button in a system media control. Only fired if `Capability.Play` is included in the player's capabilities.
+
+```typescript
+TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
+```
+
+</Accordion>
+
+<Accordion title="RemotePause">
+
+**Value:** `'remote-pause'`
+
+Fired when the user presses the pause button in a system media control, or when a change in audio output (e.g. headphones disconnecting) triggers a pause. Only fired if `Capability.Pause` is included in the player's capabilities.
+
+```typescript
+TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+```
+
+</Accordion>
+
+<Accordion title="RemotePlayPause">
+
+**Value:** `'remote-play-pause'`
+
+Android only. Fired when Android emits a `KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE` key event, typically from a Bluetooth device button.
+
+</Accordion>
+
+<Accordion title="RemoteStop">
+
+**Value:** `'remote-stop'`
+
+Fired when the user presses the stop button in a system media control. Only fired if `Capability.Stop` is included in the player's capabilities.
+
+```typescript
+TrackPlayer.addEventListener(Event.RemoteStop, () => TrackPlayer.stop());
+```
+
+</Accordion>
+
+<Accordion title="RemoteNext">
+
+**Value:** `'remote-next'`
+
+Fired when the user presses the next track button. Only fired if `Capability.SkipToNext` is included in the player's capabilities.
+
+```typescript
+TrackPlayer.addEventListener(Event.RemoteNext, () => TrackPlayer.skipToNext());
+```
+
+</Accordion>
+
+<Accordion title="RemotePrevious">
+
+**Value:** `'remote-previous'`
+
+Fired when the user presses the previous track button. Only fired if `Capability.SkipToPrevious` is included in the player's capabilities.
+
+```typescript
+TrackPlayer.addEventListener(Event.RemotePrevious, () => TrackPlayer.skipToPrevious());
+```
+
+</Accordion>
+
+<Accordion title="RemoteJumpForward">
+
+**Value:** `'remote-jump-forward'`
+
+Fired when the user presses the jump forward button. Only fired if `Capability.JumpForward` is included in the player's capabilities.
+
+<ResponseField name="interval" type="number">
+  The number of seconds to jump forward. Typically the `forwardJumpInterval` configured in `updateOptions`.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.RemoteJumpForward, ({ interval }) => {
+  TrackPlayer.seekBy(interval);
+});
+```
+
+</Accordion>
+
+<Accordion title="RemoteJumpBackward">
+
+**Value:** `'remote-jump-backward'`
+
+Fired when the user presses the jump backward button. Only fired if `Capability.JumpBackward` is included in the player's capabilities.
+
+<ResponseField name="interval" type="number">
+  The number of seconds to jump backward. Typically the `backwardJumpInterval` configured in `updateOptions`.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.RemoteJumpBackward, ({ interval }) => {
+  TrackPlayer.seekBy(-interval);
+});
+```
+
+</Accordion>
+
+<Accordion title="RemoteSeek">
+
+**Value:** `'remote-seek'`
+
+Fired when the user moves the timeline scrubber in a system media control. Only fired if `Capability.SeekTo` is included in the player's capabilities.
+
+<ResponseField name="position" type="number">
+  The position in seconds to seek to.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.RemoteSeek, ({ position }) => {
+  TrackPlayer.seekTo(position);
+});
+```
+
+</Accordion>
+
+<Accordion title="RemoteSetRating">
+
+**Value:** `'remote-set-rating'`
+
+Fired when the user changes the rating for the current track via a system control. Only fired if `Capability.SetRating` is included in the player's capabilities.
+
+<ResponseField name="rating" type="number | boolean">
+  The rating value set by the user. The type depends on the `RatingType` configured in `updateOptions`.
+</ResponseField>
+
+</Accordion>
+
+<Accordion title="RemoteDuck">
+
+**Value:** `'remote-duck'`
+
+Fired when the audio is interrupted by another app, a phone call, or a system sound. You should pause or reduce volume in response.
+
+Set `autoHandleInterruptions: true` in `setupPlayer` to have the player handle this automatically.
+
+<ResponseField name="paused" type="boolean">
+  On Android: when `true` pause playback; when `false` the player may resume. On iOS: when `true` the audio was paused by the system; when `false` playback may resume.
+</ResponseField>
+
+<ResponseField name="permanent" type="boolean">
+  When `true`, the interruption is permanent and the player should stop. Relevant on Android.
+</ResponseField>
+
+```typescript
+TrackPlayer.addEventListener(Event.RemoteDuck, ({ paused, permanent }) => {
+  if (permanent) {
+    TrackPlayer.stop();
+  } else if (paused) {
+    TrackPlayer.pause();
+  } else {
+    TrackPlayer.play();
+  }
+});
+```
+
+</Accordion>
+
+<Accordion title="RemoteLike (iOS only)">
+
+**Value:** `'remote-like'`
+
+iOS only. Fired when the user presses the like button in the Now Playing Center. Requires `likeOptions` to be set in `updateOptions`.
+
+</Accordion>
+
+<Accordion title="RemoteDislike (iOS only)">
+
+**Value:** `'remote-dislike'`
+
+iOS only. Fired when the user presses the dislike button in the Now Playing Center. Requires `dislikeOptions` to be set in `updateOptions`.
+
+</Accordion>
+
+<Accordion title="RemoteBookmark (iOS only)">
+
+**Value:** `'remote-bookmark'`
+
+iOS only. Fired when the user presses the bookmark button in the Now Playing Center. Requires `bookmarkOptions` to be set in `updateOptions`.
+
+</Accordion>
+
+<Accordion title="RemotePlayId (Android only)">
+
+**Value:** `'remote-play-id'`
+
+Android only. Fired when the user selects a specific track from an external device such as Android Auto. Required for Android Auto support. Only fired if `Capability.PlayFromId` is included in the player's capabilities.
+
+<ResponseField name="id" type="string">
+  The `id` of the track to play.
+</ResponseField>
+
+</Accordion>
+
+<Accordion title="RemotePlaySearch (Android only)">
+
+**Value:** `'remote-play-search'`
+
+Android only. Fired when the user performs a voice search for a track, typically via Android Auto. Required for Android Auto support. Only fired if `Capability.PlayFromSearch` is included in the player's capabilities.
+
+All parameters except `query` are optional. When `query` is empty, play any appropriate track.
+
+<ResponseField name="query" type="string">
+  The search query string entered by the user.
+</ResponseField>
+
+<ResponseField name="focus" type="string">
+  The search focus. One of `'artist'`, `'album'`, `'playlist'`, or `'genre'`.
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  The track title to search for.
+</ResponseField>
+
+<ResponseField name="artist" type="string">
+  The artist name to search for.
+</ResponseField>
+
+<ResponseField name="album" type="string">
+  The album name to search for.
+</ResponseField>
+
+<ResponseField name="genre" type="string">
+  The genre to search for.
+</ResponseField>
+
+<ResponseField name="playlist" type="string">
+  The playlist name to search for.
+</ResponseField>
+
+</Accordion>
+
+<Accordion title="RemoteSkip (Android only)">
+
+**Value:** `'remote-skip'`
+
+Android only. Fired when the user skips to a specific track from an external device. Only fired if `Capability.Skip` is included in the player's capabilities.
+
+<ResponseField name="index" type="number">
+  The queue index of the track to skip to.
+</ResponseField>
+
+</Accordion>
+
+</AccordionGroup>
+
+## Metadata events
+
+Events carrying embedded metadata from the audio stream.
+
+<AccordionGroup>
+
+<Accordion title="MetadataChapterReceived (iOS only)">
+
+**Value:** `'metadata-chapter-received'`
+
+iOS only. Fired when chapter metadata is received from the current audio stream. Chapter metadata is typically static and received near the start of the track.
+
+</Accordion>
+
+<Accordion title="MetadataTimedReceived">
+
+**Value:** `'metadata-timed-received'`
+
+Fired when dynamic (time-bound) metadata is received from the current audio stream. This event may fire multiple times as the track progresses.
+
+</Accordion>
+
+<Accordion title="MetadataCommonReceived">
+
+**Value:** `'metadata-common-received'`
+
+Fired when common (static) metadata is received from the current audio stream. This is typically received once near the start of the track and contains fields such as title, artist, and artwork.
+
+</Accordion>
+
+</AccordionGroup>
+
+## Android connector events
+
+Events related to external controllers connecting to the Android `MusicService`, such as the media notification controller or Android Auto.
+
+<AccordionGroup>
+
+<Accordion title="AndroidConnectorConnected">
+
+**Value:** `'android-controller-connected'`
+
+Fired when an Android media controller connects to the `MusicService`. Typical controllers include the media notification and Android Auto.
+
+</Accordion>
+
+<Accordion title="AndroidConnectorDisconnected">
+
+**Value:** `'android-controller-disconnected'`
+
+Fired when an Android media controller disconnects from the `MusicService`.
+
+</Accordion>
+
+</AccordionGroup>

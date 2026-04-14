@@ -1,0 +1,158 @@
+---
+title: "Track Object — Audio Source and Metadata Fields"
+description: "Track object reference for React Native Track Player. Covers url, type, headers, title, artwork, and custom fields, plus the AddTrack type for local assets."
+---
+
+A track is a plain JavaScript object that describes a single audio item in the player queue. Only `url` is required for basic playback; all metadata fields are optional but recommended for a good lock-screen and notification experience.
+
+The library exports two closely related types:
+
+- **`Track`** — the shape stored in the queue after a track is loaded. `url` and `artwork` are always `string`.
+- **`AddTrack`** — the shape accepted by `TrackPlayer.add()`. `url` and `artwork` also accept a React Native [Resource Object](https://reactnative.dev/docs/image#source) (local asset reference).
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const track = {
+  url: 'https://example.com/audio.mp3',
+  title: 'Track Title',
+  artist: 'Artist Name',
+  album: 'Album Name',
+  artwork: 'https://example.com/cover.png',
+  duration: 180,
+};
+
+await TrackPlayer.add(track);
+```
+
+---
+
+## Required fields
+
+<ParamField path="url" type="string | ResourceObject" required>
+  The URI of the audio file. Accepts an HTTP/HTTPS URL, a local `file://` URI, or — when using `AddTrack` — a React Native resource object (e.g. `require('./audio.mp3')`). After the track is queued the value is always normalised to a `string`.
+</ParamField>
+
+---
+
+## Playback fields
+
+<ParamField path="type" type="TrackType">
+  The streaming format of the audio file. When omitted the player infers the format from the file extension or content type. See the [TrackType enum](/api/constants#tracktype) for valid values (`Default`, `Dash`, `HLS`, `SmoothStreaming`).
+</ParamField>
+
+<ParamField path="userAgent" type="string">
+  Value sent as the `User-Agent` HTTP header when fetching the media URL.
+</ParamField>
+
+<ParamField path="contentType" type="string">
+  MIME type of the media file (e.g. `audio/mpeg`, `audio/aac`). Useful when the server does not set a `Content-Type` response header.
+</ParamField>
+
+<ParamField path="pitchAlgorithm" type="PitchAlgorithm">
+  The time-pitch algorithm applied when the playback rate is not `1.0`. See the [PitchAlgorithm enum](/api/constants#pitchalgorithm).
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+<ParamField path="headers" type="object">
+  An object of additional HTTP headers to include in the media request. Useful for authenticated streams.
+
+  ```typescript
+  headers: {
+    Authorization: 'Bearer my-token',
+    'X-Custom-Header': 'value',
+  }
+  ```
+</ParamField>
+
+---
+
+## Metadata fields
+
+These fields populate the lock screen, notification, and Control Center when `autoUpdateMetadata` is enabled in [PlayerOptions](/api/objects/player-options).
+
+<ParamField path="title" type="string">
+  The track title displayed in the system media controls and notification.
+</ParamField>
+
+<ParamField path="artist" type="string">
+  The name of the artist or creator.
+</ParamField>
+
+<ParamField path="album" type="string">
+  The name of the album or collection.
+</ParamField>
+
+<ParamField path="artwork" type="string | ResourceObject">
+  URL or resource object for the cover art image. When using `AddTrack`, a local asset reference (`require('./cover.png')`) is also accepted.
+</ParamField>
+
+<ParamField path="duration" type="number">
+  The total track duration in seconds. Provide this when it is known ahead of time to improve scrubber accuracy before the player has buffered the track.
+</ParamField>
+
+<ParamField path="description" type="string">
+  A short description of the track. Displayed in some system UIs.
+</ParamField>
+
+<ParamField path="genre" type="string">
+  The genre of the track.
+</ParamField>
+
+<ParamField path="date" type="string">
+  The track release date in [RFC 3339](https://www.ietf.org/rfc/rfc3339.txt) format (e.g. `"2024-03-15T00:00:00Z"`).
+</ParamField>
+
+<ParamField path="rating" type="RatingType">
+  The current rating value for the track. The meaning depends on the `ratingType` set in [UpdateOptions](/api/objects/update-options). See the [RatingType enum](/api/constants#ratingtype).
+</ParamField>
+
+<ParamField path="isLiveStream" type="boolean">
+  When `true`, the Control Center displays a live indicator instead of a progress bar.
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+<ParamField path="mediaId" type="string">
+  An optional identifier used to associate the track with an external media item.
+</ParamField>
+
+---
+
+## Custom fields
+
+`Track` has an index signature (`[key: string]: any`), so you can attach arbitrary data to a track object and retrieve it later with `TrackPlayer.getActiveTrack()` or `TrackPlayer.getTrack(index)`.
+
+```typescript
+await TrackPlayer.add({
+  url: 'https://example.com/episode.mp3',
+  title: 'Episode 42',
+  artist: 'My Podcast',
+  // Custom fields — fully accessible at runtime
+  podcastId: 'pod-123',
+  episodeNumber: 42,
+  isPremium: true,
+});
+
+const track = await TrackPlayer.getActiveTrack();
+console.log(track?.podcastId); // 'pod-123'
+```
+
+---
+
+## AddTrack type
+
+`AddTrack` extends `Track` and is the type accepted by `TrackPlayer.add()`. The only difference from `Track` is that `url` and `artwork` also accept a React Native `ResourceObject` (local asset):
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Local file references are valid for AddTrack
+await TrackPlayer.add({
+  url: require('./assets/audio.mp3'),
+  artwork: require('./assets/cover.png'),
+  title: 'Local Track',
+  artist: 'Me',
+});
+```

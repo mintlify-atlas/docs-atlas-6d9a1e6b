@@ -1,0 +1,108 @@
+---
+title: "Set up the Playback Service"
+description: "The playback service keeps running in the background. Learn how to register it and handle remote control events from lock screens and Bluetooth devices."
+---
+
+The playback service is a long-running handler that stays active for the full lifetime of the player, including when your app is in the background. It is the right place to handle remote control events — the play, pause, skip, and stop actions that come from the lock screen, the notification shade, Bluetooth headsets, and accessories like AirPods.
+
+<Note>
+  React component lifecycle methods are not reliable when an app is backgrounded. If you add a `RemotePause` listener inside a component, it may be garbage collected when the app moves to the background and your user's pause button will stop working. Registering listeners inside the playback service avoids this entirely.
+</Note>
+
+## Register the playback service
+
+Call `registerPlaybackService` in your root `index.js` (or `index.ts`) file immediately after `AppRegistry.registerComponent`. The order matters — the service must be registered before the player is initialized.
+
+```typescript index.ts
+import { AppRegistry } from 'react-native';
+import TrackPlayer from 'react-native-track-player';
+import App from './App';
+import { PlaybackService } from './src/services/PlaybackService';
+
+AppRegistry.registerComponent('MyApp', () => App);
+
+TrackPlayer.registerPlaybackService(() => PlaybackService);
+```
+
+The factory function you pass to `registerPlaybackService` must return an async function. On Android, it is registered as a headless task. On iOS and web it is called directly on initialization.
+
+## Complete PlaybackService example
+
+The following example handles all five standard remote events. Extend it with additional events as your app requires.
+
+```typescript src/services/PlaybackService.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+export const PlaybackService = async function () {
+  // Fired when the user presses the play button in the lock screen,
+  // notification, Bluetooth device, or accessory.
+  TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
+
+  // Fired when the user presses the pause button.
+  TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+
+  // Fired when the user presses the stop button.
+  TrackPlayer.addEventListener(Event.RemoteStop, () => TrackPlayer.stop());
+
+  // Fired when the user presses the next track button.
+  TrackPlayer.addEventListener(Event.RemoteNext, () => TrackPlayer.skipToNext());
+
+  // Fired when the user presses the previous track button.
+  TrackPlayer.addEventListener(Event.RemotePrevious, () => TrackPlayer.skipToPrevious());
+};
+```
+
+<Tip>
+  Only add listeners for the remote events that correspond to capabilities you have declared in `updateOptions`. If you declare `Capability.SkipToNext` but do not add a `RemoteNext` listener in the playback service, the next button will appear but pressing it will have no effect.
+</Tip>
+
+## All remote events
+
+The `Event` enum exposes the following remote events you can listen for in the playback service:
+
+| Event | Trigger |
+|---|---|
+| `Event.RemotePlay` | User presses the play button |
+| `Event.RemotePlayPause` | User presses a combined play/pause button |
+| `Event.RemotePause` | User presses the pause button |
+| `Event.RemoteStop` | User presses the stop button |
+| `Event.RemoteNext` | User presses the next track button |
+| `Event.RemotePrevious` | User presses the previous track button |
+| `Event.RemoteJumpForward` | User presses the jump forward button |
+| `Event.RemoteJumpBackward` | User presses the jump backward button |
+| `Event.RemoteSeek` | User scrubs the timeline position |
+| `Event.RemoteDuck` | App needs to handle an audio interruption |
+| `Event.RemoteLike` | (iOS only) User presses the like button in Now Playing |
+| `Event.RemoteDislike` | (iOS only) User presses the dislike button in Now Playing |
+| `Event.RemoteBookmark` | (iOS only) User presses the bookmark button in Now Playing |
+| `Event.RemotePlayId` | (Android only) User selects a track from an external device |
+| `Event.RemotePlaySearch` | (Android only) User initiates a voice search |
+
+## Background behavior
+
+<Note>
+  On Android the playback service runs as a headless task attached to the `MusicService` foreground service. It will keep running as long as the player is active, even if the app process is in the background or the screen is locked.
+
+  On iOS the service is initialized when the player starts. Audio continues to play in the background as long as you have configured the Audio background mode in Xcode. See [Installation](/getting-started/installation#platform-setup) for setup instructions.
+</Note>
+
+## Android notification channel customization
+
+React Native Track Player creates an Android notification channel for media controls. You can customize the channel ID and name by adding a `strings.xml` resource file to your Android project.
+
+Create or edit the file at `android/app/src/main/res/values/strings.xml`:
+
+```xml android/app/src/main/res/values/strings.xml
+<resources>
+    <!-- Temporary notification channel ID used before a session is active -->
+    <string name="rntp_temporary_channel_id">temporary_channel</string>
+    <!-- Temporary notification channel name -->
+    <string name="rntp_temporary_channel_name">temporary_channel</string>
+    <!-- Playback channel name shown in Android notification settings -->
+    <string name="playback_channel_name">Music Player</string>
+</resources>
+```
+
+The `playback_channel_name` value is what users see in **Settings → Apps → [Your App] → Notifications**. Set it to a name that makes sense to your users, such as your app name or "Music Player".
+
+For more information on Android media notification channels, see the [Android media surfaces documentation](https://developer.android.com/media/implement/surfaces/mobile).

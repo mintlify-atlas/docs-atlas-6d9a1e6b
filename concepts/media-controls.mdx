@@ -1,0 +1,201 @@
+---
+title: "Configuring Native Media Controls and Remote Events"
+description: "Set up lock screen controls and notification buttons using updateOptions(), the Capability enum, and remote event handlers in the playback service."
+---
+
+Native media controls are the buttons and metadata displays that the operating system surfaces outside your app — on the iOS lock screen and Now Playing Center, on the Android media notification, and on external devices such as Bluetooth headphones, car stereos, and smartwatches. React Native Track Player exposes these through `updateOptions()`, which tells the native layer which capabilities to advertise, and through remote events, which fire in your app when the user interacts with those controls.
+
+## Configuring controls with `updateOptions()`
+
+Call `updateOptions()` at any point after `setupPlayer()`. You only need to pass the properties you want to set — unspecified options are left unchanged.
+
+```typescript
+import TrackPlayer, { Capability } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.Stop,
+  ],
+  // Show jump buttons in the notification (Android) and lock screen (iOS)
+  forwardJumpInterval: 30,   // seconds
+  backwardJumpInterval: 10,  // seconds
+  // Emit PlaybackProgressUpdated every 1 second while playing
+  progressUpdateEventInterval: 1,
+  android: {
+    // Subset of capabilities shown in the Android notification
+    notificationCapabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+    ],
+  },
+});
+```
+
+### `UpdateOptions` properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `capabilities` | `Capability[]` | The full set of capabilities the player advertises. Controls which remote events can fire. |
+| `android.notificationCapabilities` | `Capability[]` | The subset of `capabilities` shown as buttons in the Android media notification. |
+| `forwardJumpInterval` | `number` | Seconds to jump forward when `Capability.JumpForward` is active. |
+| `backwardJumpInterval` | `number` | Seconds to jump backward when `Capability.JumpBackward` is active. |
+| `progressUpdateEventInterval` | `number` | Interval in seconds at which `PlaybackProgressUpdated` fires. Set to `0` to disable. |
+| `ratingType` | `RatingType` | The rating system to use (e.g., heart, stars). |
+| `android.appKilledPlaybackBehavior` | `AppKilledPlaybackBehavior` | What happens to playback when the user removes the app from recents. |
+| `android.alwaysPauseOnInterruption` | `boolean` | Always trigger `RemoteDuck` on audio interruptions. |
+| `likeOptions` | `FeedbackOptions` | (iOS only) Enables the like button in the Now Playing Center. |
+| `dislikeOptions` | `FeedbackOptions` | (iOS only) Enables the dislike button in the Now Playing Center. |
+| `bookmarkOptions` | `FeedbackOptions` | (iOS only) Enables the bookmark button in the Now Playing Center. |
+| `color` | `number` | (Android) Accent color used in the media notification. |
+
+## The `Capability` enum
+
+Each value in the `Capability` enum maps to a specific control action. Including a capability in the `capabilities` array enables the corresponding remote event.
+
+| Capability | Remote event fired | Notes |
+|------------|-------------------|-------|
+| `Capability.Play` | `RemotePlay` | |
+| `Capability.Pause` | `RemotePause` | |
+| `Capability.Stop` | `RemoteStop` | |
+| `Capability.SkipToNext` | `RemoteNext` | |
+| `Capability.SkipToPrevious` | `RemotePrevious` | |
+| `Capability.JumpForward` | `RemoteJumpForward` | Requires `forwardJumpInterval` |
+| `Capability.JumpBackward` | `RemoteJumpBackward` | Requires `backwardJumpInterval` |
+| `Capability.SeekTo` | `RemoteSeek` | Enables the scrubber on lock screen |
+| `Capability.SetRating` | `RemoteSetRating` | Requires `ratingType` |
+| `Capability.Skip` | `RemoteSkip` | Android only |
+| `Capability.PlayFromId` | `RemotePlayId` | Android Auto only |
+| `Capability.PlayFromSearch` | `RemotePlaySearch` | Android Auto / voice search |
+
+## Platform differences
+
+<Tabs>
+  <Tab title="iOS">
+
+### iOS Now Playing Center
+
+On iOS, the `capabilities` array controls what appears on the lock screen and in the Now Playing widget. The `SeekTo` capability enables the playback scrubber. The `likeOptions`, `dislikeOptions`, and `bookmarkOptions` properties add feedback buttons unique to iOS.
+
+```typescript
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+    Capability.JumpForward,
+    Capability.JumpBackward,
+  ],
+  forwardJumpInterval: 30,
+  backwardJumpInterval: 15,
+  likeOptions: { isActive: false, title: 'Like' },
+  dislikeOptions: { isActive: false, title: 'Dislike' },
+});
+```
+
+<Warning>
+Lock screen controls cannot be tested in recent iOS Simulator versions. Use a real device to verify control center and lock screen behavior.
+</Warning>
+
+  </Tab>
+  <Tab title="Android">
+
+### Android media notification
+
+On Android, `capabilities` defines all available actions, and `android.notificationCapabilities` controls which subset appears as buttons in the notification. This separation allows you to support voice commands (which use the full capabilities list) while keeping the notification UI compact.
+
+```typescript
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.Stop,
+    Capability.SeekTo,
+    Capability.PlayFromId,      // Required for Android Auto
+    Capability.PlayFromSearch,  // Required for voice search
+  ],
+  android: {
+    notificationCapabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+    ],
+  },
+});
+```
+
+  </Tab>
+</Tabs>
+
+## Updating Now Playing metadata
+
+`updateNowPlayingMetadata()` updates the track information shown in the Now Playing Center (iOS) and the Android media notification without touching the data stored for the track in the queue. This is useful for live streams where the track title changes over time, or when you want to display progress information that differs from the stored track object.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.updateNowPlayingMetadata({
+  title: 'Live: Morning Show',
+  artist: 'Radio Station',
+  artwork: 'https://example.com/live-art.png',
+  elapsedTime: 3600, // optional elapsed time in seconds
+});
+```
+
+<Note>
+`updateNowPlayingMetadata()` does not modify the `Track` objects stored in the queue. Use `updateMetadataForTrack()` if you want to update the stored metadata for a specific queue item.
+</Note>
+
+## Handling remote events
+
+Every capability you enable can produce a corresponding remote event when the user interacts with the control. Register listeners in your [playback service](/getting-started/playback-service) to ensure they receive events while the app is in the background.
+
+```typescript
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+module.exports = async function () {
+  TrackPlayer.addEventListener(Event.RemotePlay, () => {
+    TrackPlayer.play();
+  });
+
+  TrackPlayer.addEventListener(Event.RemotePause, () => {
+    TrackPlayer.pause();
+  });
+
+  TrackPlayer.addEventListener(Event.RemoteStop, () => {
+    TrackPlayer.stop();
+  });
+
+  TrackPlayer.addEventListener(Event.RemoteNext, () => {
+    TrackPlayer.skipToNext();
+  });
+
+  TrackPlayer.addEventListener(Event.RemotePrevious, () => {
+    TrackPlayer.skipToPrevious();
+  });
+
+  TrackPlayer.addEventListener(Event.RemoteSeek, (event) => {
+    TrackPlayer.seekTo(event.position);
+  });
+
+  TrackPlayer.addEventListener(Event.RemoteJumpForward, (event) => {
+    TrackPlayer.seekBy(event.interval);
+  });
+
+  TrackPlayer.addEventListener(Event.RemoteJumpBackward, (event) => {
+    TrackPlayer.seekBy(-event.interval);
+  });
+};
+```
+
+For a complete reference of all remote events and their payloads, see [Playback Events and Event Listeners](/concepts/events).

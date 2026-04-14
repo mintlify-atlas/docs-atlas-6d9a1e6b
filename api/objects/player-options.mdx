@@ -1,0 +1,132 @@
+---
+title: "PlayerOptions — Configure the Audio Player"
+description: "Options for TrackPlayer.setupPlayer(). Covers buffer sizes, iOS AVAudioSession settings, Android audio content type, and auto-interruption handling."
+---
+
+`PlayerOptions` is the object you pass to `TrackPlayer.setupPlayer()` to configure low-level player behaviour. Every field is optional — omit any you don't need and the player applies the documented default. You only need to call `setupPlayer()` once, typically at app startup.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.setupPlayer({
+  minBuffer: 15,
+  maxBuffer: 50,
+  backBuffer: 30,
+  iosCategory: IOSCategory.Playback, // import IOSCategory from 'react-native-track-player'
+  autoHandleInterruptions: true,
+});
+```
+
+---
+
+## Buffer settings
+
+<ParamField path="minBuffer" type="number" default="50">
+  Minimum duration of media, in seconds, that the player attempts to keep buffered ahead of the current position. Increasing this value reduces the chance of rebuffering on slow connections at the cost of higher memory usage.
+
+  Supported on Android and iOS. Throws on Android if `minBuffer` is greater than `maxBuffer`.
+</ParamField>
+
+<ParamField path="maxBuffer" type="number" default="50">
+  Maximum duration of media, in seconds, that the player will buffer ahead. Must be greater than or equal to `minBuffer`.
+
+  <Note>Android only.</Note>
+</ParamField>
+
+<ParamField path="backBuffer" type="number" default="0">
+  Duration in seconds kept in the buffer *behind* the playhead. A non-zero value allows instant seeks backwards without re-fetching data.
+
+  <Note>Android only.</Note>
+</ParamField>
+
+<ParamField path="playBuffer" type="number" default="2.5">
+  Duration of media in seconds that must be buffered before playback starts or resumes after a seek. Lower values make playback start faster but increase the risk of mid-stream rebuffering.
+
+  <Note>Android only.</Note>
+</ParamField>
+
+<ParamField path="maxCacheSize" type="number" default="0">
+  Maximum disk cache size in kilobytes. When set to `0` (the default), caching is disabled.
+
+  <Note>Android only.</Note>
+</ParamField>
+
+---
+
+## iOS audio session
+
+These options map directly to AVFoundation's `AVAudioSession` APIs. They are applied each time `TrackPlayer.play()` is called.
+
+<ParamField path="iosCategory" type="IOSCategory">
+  The [AVAudioSession.Category](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616615-category) to activate. Use `IOSCategory.Playback` for music and podcast apps so audio continues when the screen is locked or the silent switch is engaged. See the [IOSCategory enum](/api/constants#ioscategory).
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+<ParamField path="iosCategoryMode" type="IOSCategoryMode">
+  The [AVAudioSession.Mode](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616508-mode) to apply alongside `iosCategory`. Modes further refine how the system treats your audio — for example, `IOSCategoryMode.SpokenAudio` automatically pauses your stream when a notification audio prompt plays. See the [IOSCategoryMode enum](/api/constants#ioscategorymode).
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+<ParamField path="iosCategoryOptions" type="IOSCategoryOptions[]">
+  An array of [AVAudioSession.CategoryOptions](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616503-categoryoptions) to combine. For example, pass `[IOSCategoryOptions.MixWithOthers]` to allow your audio to play simultaneously with other apps. See the [IOSCategoryOptions enum](/api/constants#ioscategoryoptions).
+
+  <Note>iOS only.</Note>
+</ParamField>
+
+---
+
+## Android audio
+
+<ParamField path="androidAudioContentType" type="AndroidAudioContentType" default="AndroidAudioContentType.Music">
+  Tells the Android audio system how you intend to use audio. When `autoHandleInterruptions` is `true` and this is set to `AndroidAudioContentType.Speech`, short interruptions (e.g. incoming message notifications) fully pause playback instead of merely ducking the volume.
+
+  <Note>Android only.</Note>
+</ParamField>
+
+---
+
+## Behaviour
+
+<ParamField path="autoUpdateMetadata" type="boolean" default="true">
+  When `true`, the player automatically pushes the active track's metadata (`title`, `artist`, `artwork`, etc.) to the system notification and Control Center whenever the active track changes. Set to `false` if you want to control metadata updates manually via `TrackPlayer.updateNowPlayingMetadata()`.
+</ParamField>
+
+<ParamField path="autoHandleInterruptions" type="boolean" default="false">
+  When `true`, the player automatically pauses on audio interruptions (e.g. a phone call) and resumes when the interruption ends. When `false`, you receive `Event.RemoteDuck` events and must handle pausing and resuming yourself.
+</ParamField>
+
+---
+
+## Full example
+
+```typescript
+import TrackPlayer, {
+  IOSCategory,
+  IOSCategoryMode,
+  IOSCategoryOptions,
+  AndroidAudioContentType,
+} from 'react-native-track-player';
+
+await TrackPlayer.setupPlayer({
+  // Buffer tuning (Android)
+  minBuffer: 15,
+  maxBuffer: 60,
+  backBuffer: 30,
+  playBuffer: 5,
+  maxCacheSize: 1024 * 50, // 50 MB
+
+  // iOS audio session
+  iosCategory: IOSCategory.Playback,
+  iosCategoryMode: IOSCategoryMode.SpokenAudio,
+  iosCategoryOptions: [IOSCategoryOptions.AllowBluetooth],
+
+  // Android audio content
+  androidAudioContentType: AndroidAudioContentType.Music,
+
+  // Behaviour
+  autoUpdateMetadata: true,
+  autoHandleInterruptions: true,
+});
+```

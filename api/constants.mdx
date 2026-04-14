@@ -1,0 +1,231 @@
+---
+title: "Constants and Enums Reference"
+description: "Exported enums in React Native Track Player: State, RepeatMode, Capability, TrackType, AppKilledPlaybackBehavior, IOSCategory, RatingType, and PitchAlgorithm."
+---
+
+React Native Track Player exports a set of typed enums to use as configuration values and for comparing against player state. Import any enum directly from the package:
+
+```typescript
+import { State, RepeatMode, Capability, Event } from 'react-native-track-player';
+```
+
+---
+
+## State
+
+Represents the current playback state of the player. Returned by `getPlaybackState()` and the `usePlaybackState` hook.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `State.None` | `'none'` | No media is currently loaded. |
+| `State.Ready` | `'ready'` | The player is paused but ready to start playing. |
+| `State.Playing` | `'playing'` | The player is actively playing. |
+| `State.Paused` | `'paused'` | The player is paused. |
+| `State.Stopped` | `'stopped'` | The player has been stopped. |
+| `State.Loading` | `'loading'` | The initial load of the track is in progress. |
+| `State.Buffering` | `'buffering'` | The player is loading more data before it can continue playing. |
+| `State.Error` | `'error'` | Playback of the current item failed. Call `retry()` or `play()` to recover. |
+| `State.Ended` | `'ended'` | Playback stopped because the end of the queue was reached. |
+
+```typescript
+import TrackPlayer, { State } from 'react-native-track-player';
+
+const { state } = await TrackPlayer.getPlaybackState();
+
+if (state === State.Error) {
+  await TrackPlayer.retry();
+}
+```
+
+---
+
+## RepeatMode
+
+Controls how the player loops through the queue. Pass to `setRepeatMode()`.
+
+| Value | Description |
+|-------|-------------|
+| `RepeatMode.Off` | Playback stops after the last track in the queue. |
+| `RepeatMode.Track` | The current track repeats indefinitely. |
+| `RepeatMode.Queue` | The entire queue repeats indefinitely. |
+
+```typescript
+import TrackPlayer, { RepeatMode } from 'react-native-track-player';
+
+await TrackPlayer.setRepeatMode(RepeatMode.Queue);
+```
+
+---
+
+## Capability
+
+Declares which media control actions the player supports. Pass an array of these values to `updateOptions({ capabilities: [...] })` to enable the corresponding remote events and system control buttons.
+
+| Value | Description |
+|-------|-------------|
+| `Capability.Play` | Allow the play action. Enables `Event.RemotePlay`. |
+| `Capability.PlayFromId` | Allow playing a specific track by ID. Enables `Event.RemotePlayId`. Android only. |
+| `Capability.PlayFromSearch` | Allow playing via voice search. Enables `Event.RemotePlaySearch`. Android only. |
+| `Capability.Pause` | Allow the pause action. Enables `Event.RemotePause`. |
+| `Capability.Stop` | Allow the stop action. Enables `Event.RemoteStop`. |
+| `Capability.SeekTo` | Allow seeking to a position. Enables `Event.RemoteSeek`. |
+| `Capability.Skip` | Allow skipping to a queue index. Enables `Event.RemoteSkip`. Android only. |
+| `Capability.SkipToNext` | Allow skipping to the next track. Enables `Event.RemoteNext`. |
+| `Capability.SkipToPrevious` | Allow skipping to the previous track. Enables `Event.RemotePrevious`. |
+| `Capability.JumpForward` | Allow jumping forward by a fixed interval. Enables `Event.RemoteJumpForward`. |
+| `Capability.JumpBackward` | Allow jumping backward by a fixed interval. Enables `Event.RemoteJumpBackward`. |
+| `Capability.SetRating` | Allow setting a rating. Enables `Event.RemoteSetRating`. |
+
+```typescript
+import TrackPlayer, { Capability } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+  ],
+  compactCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext],
+});
+```
+
+---
+
+## AppKilledPlaybackBehavior
+
+Controls what happens to audio playback when the user removes the app from the recents list (force-quit). Pass to `updateOptions({ android: { appKilledPlaybackBehavior: ... } })`. Android only.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `AppKilledPlaybackBehavior.ContinuePlayback` | `'continue-playback'` | Audio continues and the notification remains. This is the default. |
+| `AppKilledPlaybackBehavior.PausePlayback` | `'pause-playback'` | Audio pauses but the notification stays, allowing the user to resume. |
+| `AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification` | `'stop-playback-and-remove-notification'` | Audio stops and the notification is removed. The user must reopen the app to resume. |
+
+```typescript
+import TrackPlayer, { AppKilledPlaybackBehavior } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  android: {
+    appKilledPlaybackBehavior: AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
+  },
+});
+```
+
+---
+
+## TrackType
+
+Specifies the streaming format of a track. Set on the track object as `type`. When omitted, the player uses `TrackType.Default`.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `TrackType.Default` | `'default'` | The player selects the format automatically based on the file extension or content type. |
+| `TrackType.Dash` | `'dash'` | MPEG-DASH adaptive streaming. |
+| `TrackType.HLS` | `'hls'` | HTTP Live Streaming (HLS). |
+| `TrackType.SmoothStreaming` | `'smoothstreaming'` | Microsoft Smooth Streaming. |
+
+```typescript
+import { TrackType } from 'react-native-track-player';
+
+await TrackPlayer.add({
+  id: 'hls-stream',
+  url: 'https://example.com/stream.m3u8',
+  type: TrackType.HLS,
+  title: 'Live Stream',
+  artist: 'Station',
+});
+```
+
+---
+
+## IOSCategory
+
+Maps to Apple's [AVAudioSession.Category](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616615-category). Set via `setupPlayer({ iosCategory: ... })`. iOS only.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `IOSCategory.Playback` | `'playback'` | For playing recorded music or sounds central to your app. This is the recommended category for music and podcast players. Prevents audio from being silenced by the silent switch. |
+| `IOSCategory.PlayAndRecord` | `'playAndRecord'` | For simultaneous recording and playback, such as a VoIP app. |
+| `IOSCategory.MultiRoute` | `'multiRoute'` | For routing distinct audio streams to different output devices simultaneously. |
+| `IOSCategory.Ambient` | `'ambient'` | For non-primary audio that can be silenced (e.g. game sound effects). |
+| `IOSCategory.SoloAmbient` | `'soloAmbient'` | The default iOS audio session category. Silences other apps. |
+| `IOSCategory.Record` | `'record'` | For recording audio only, silencing all playback. |
+
+---
+
+## IOSCategoryMode
+
+Maps to Apple's [AVAudioSession.Mode](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616508-mode). Set via `setupPlayer({ iosCategoryMode: ... })`. iOS only.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `IOSCategoryMode.Default` | `'default'` | The default audio session mode. |
+| `IOSCategoryMode.GameChat` | `'gameChat'` | For GameKit voice chat. Set automatically by GameKit. |
+| `IOSCategoryMode.Measurement` | `'measurement'` | For apps measuring audio input or output. |
+| `IOSCategoryMode.MoviePlayback` | `'moviePlayback'` | For playing movie content. |
+| `IOSCategoryMode.SpokenAudio` | `'spokenAudio'` | For continuous spoken audio; pauses when another app plays a short audio prompt. |
+| `IOSCategoryMode.VideoChat` | `'videoChat'` | For online video conferencing. |
+| `IOSCategoryMode.VideoRecording` | `'videoRecording'` | For recording video. |
+| `IOSCategoryMode.VoiceChat` | `'voiceChat'` | For two-way voice communication (VoIP). |
+| `IOSCategoryMode.VoicePrompt` | `'voicePrompt'` | For text-to-speech audio output. |
+
+---
+
+## IOSCategoryOptions
+
+Maps to Apple's [AVAudioSession.CategoryOptions](https://developer.apple.com/documentation/avfoundation/avaudiosession/1616503-categoryoptions). Set via `setupPlayer({ iosCategoryOptions: [...] })`. iOS only. Multiple options can be combined in an array.
+
+| Value | String | Description |
+|-------|--------|-------------|
+| `IOSCategoryOptions.MixWithOthers` | `'mixWithOthers'` | Allows audio from this session to mix with audio from other active apps. |
+| `IOSCategoryOptions.DuckOthers` | `'duckOthers'` | Reduces the volume of other audio sessions while this session plays. |
+| `IOSCategoryOptions.InterruptSpokenAudioAndMixWithOthers` | `'interruptSpokenAudioAndMixWithOthers'` | Pauses spoken audio from other sessions while your audio plays, then lets it resume. |
+| `IOSCategoryOptions.AllowBluetooth` | `'allowBluetooth'` | Makes Bluetooth hands-free devices available as input routes. |
+| `IOSCategoryOptions.AllowBluetoothA2DP` | `'allowBluetoothA2DP'` | Allows streaming to Bluetooth A2DP devices. |
+| `IOSCategoryOptions.AllowAirPlay` | `'allowAirPlay'` | Allows streaming to AirPlay devices. |
+| `IOSCategoryOptions.DefaultToSpeaker` | `'defaultToSpeaker'` | Routes audio to the built-in speaker by default instead of the receiver earpiece. |
+
+---
+
+## RatingType
+
+Defines the type of rating users can set for a track via remote controls. Pass to `updateOptions({ ratingType: ... })`.
+
+| Value | Description |
+|-------|-------------|
+| `RatingType.Heart` | A heart (liked/not liked) rating. |
+| `RatingType.ThumbsUpDown` | A thumbs up/down rating. |
+| `RatingType.ThreeStars` | A 1–3 star rating. |
+| `RatingType.FourStars` | A 1–4 star rating. |
+| `RatingType.FiveStars` | A 1–5 star rating. |
+| `RatingType.Percentage` | A 0–100 percentage rating. |
+
+---
+
+## PitchAlgorithm
+
+Controls the time-pitch algorithm used when the playback rate is not `1.0`. Set on a track object as `pitchAlgorithm`.
+
+| Value | Description |
+|-------|-------------|
+| `PitchAlgorithm.Linear` | High-quality algorithm without pitch correction. Suitable for general use. |
+| `PitchAlgorithm.Music` | Highest-quality algorithm with pitch correction. Best for music content. |
+| `PitchAlgorithm.Voice` | Moderate-quality algorithm optimized for speech. Recommended at playback rates above 2×. |
+
+```typescript
+import { PitchAlgorithm } from 'react-native-track-player';
+
+await TrackPlayer.add({
+  id: 'podcast-ep',
+  url: 'https://example.com/episode.mp3',
+  title: 'Episode 42',
+  artist: 'My Podcast',
+  pitchAlgorithm: PitchAlgorithm.Voice,
+});
+```
+
+<Tip>
+  When playing back speech at high speeds (above 2×), use `PitchAlgorithm.Voice` to prevent words being dropped or audio artifacts from occurring.
+</Tip>

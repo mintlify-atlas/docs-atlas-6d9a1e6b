@@ -1,0 +1,228 @@
+---
+title: "Quickstart: Build your first audio player"
+description: "Build a working audio player in React Native: register the playback service, set up the player, add tracks, and wire up playback state with hooks."
+---
+
+This guide walks you through the minimum steps needed to play audio in a React Native app using React Native Track Player. You will register a playback service, initialize the player, add tracks to the queue, and wire up playback state and progress hooks in your UI.
+
+<Steps>
+  <Step title="Install the package">
+    Add React Native Track Player to your project, then complete the platform setup for iOS and Web if needed.
+
+    <CodeGroup>
+
+    ```bash npm
+    npm install react-native-track-player
+    ```
+
+    ```bash yarn
+    yarn add react-native-track-player
+    ```
+
+    </CodeGroup>
+
+    For iOS, run `pod install` afterward. For full platform-specific instructions, see [Installation](/getting-started/installation).
+  </Step>
+
+  <Step title="Register the playback service">
+    The playback service must be registered immediately after your main app component. Open your root `index.js` (or `index.ts`) file and add `registerPlaybackService` right after `AppRegistry.registerComponent`:
+
+    ```typescript index.ts
+    import { AppRegistry } from 'react-native';
+    import TrackPlayer from 'react-native-track-player';
+    import App from './App';
+    import { PlaybackService } from './src/services/PlaybackService';
+
+    AppRegistry.registerComponent('MyApp', () => App);
+
+    TrackPlayer.registerPlaybackService(() => PlaybackService);
+    ```
+
+    Then create the `PlaybackService` module. At minimum it needs to exist; you will add remote event handlers to it in the next guide.
+
+    ```typescript src/services/PlaybackService.ts
+    import TrackPlayer, { Event } from 'react-native-track-player';
+
+    export const PlaybackService = async function () {
+      TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
+      TrackPlayer.addEventListener(Event.RemotePause, () => TrackPlayer.pause());
+      TrackPlayer.addEventListener(Event.RemoteStop, () => TrackPlayer.stop());
+      TrackPlayer.addEventListener(Event.RemoteNext, () => TrackPlayer.skipToNext());
+      TrackPlayer.addEventListener(Event.RemotePrevious, () => TrackPlayer.skipToPrevious());
+    };
+    ```
+
+    <Note>
+      You must call `registerPlaybackService` before any other TrackPlayer method. If you forget this step the player will not respond to remote control events and may behave incorrectly on Android.
+    </Note>
+  </Step>
+
+  <Step title="Set up the player">
+    Call `setupPlayer` once when your app starts — for example in a `useEffect` in your root component or a dedicated setup module. The player is ready to use as soon as the returned promise resolves.
+
+    ```typescript
+    import TrackPlayer, { Capability } from 'react-native-track-player';
+
+    async function setup() {
+      await TrackPlayer.setupPlayer();
+
+      await TrackPlayer.updateOptions({
+        capabilities: [
+          Capability.Play,
+          Capability.Pause,
+          Capability.SkipToNext,
+          Capability.SkipToPrevious,
+          Capability.Stop,
+        ],
+      });
+    }
+    ```
+
+    <Warning>
+      Do not call any other TrackPlayer methods before `setupPlayer` resolves. Doing so can cause instability on Android and iOS.
+    </Warning>
+  </Step>
+
+  <Step title="Add tracks to the queue">
+    Build track objects and pass them to `TrackPlayer.add`. A track object is a plain JavaScript object with at minimum a `url` field. You can load media from the network, from the app bundle, or from the local file system.
+
+    ```typescript
+    import TrackPlayer from 'react-native-track-player';
+
+    const track1 = {
+      url: 'http://example.com/avaritia.mp3',
+      title: 'Avaritia',
+      artist: 'deadmau5',
+      album: 'while(1<2)',
+      genre: 'Progressive House, Electro House',
+      date: '2014-05-20T07:00:00+00:00', // RFC 3339
+      artwork: 'http://example.com/cover.png',
+      duration: 402, // seconds
+    };
+
+    const track2 = {
+      url: require('./coelacanth.ogg'), // bundled asset
+      title: 'Coelacanth I',
+      artist: 'deadmau5',
+      artwork: require('./cover.jpg'),
+      duration: 166,
+    };
+
+    await TrackPlayer.add([track1, track2]);
+    ```
+  </Step>
+
+  <Step title="Play and control the player">
+    With tracks in the queue, start playback and control it using the player API:
+
+    ```typescript
+    import TrackPlayer from 'react-native-track-player';
+
+    // Start playback
+    await TrackPlayer.play();
+
+    // Pause
+    await TrackPlayer.pause();
+
+    // Skip to the next track
+    await TrackPlayer.skipToNext();
+
+    // Skip to the previous track
+    await TrackPlayer.skipToPrevious();
+
+    // Seek to a position in seconds
+    await TrackPlayer.seekTo(12.5);
+
+    // Set volume (0.0 – 1.0)
+    await TrackPlayer.setVolume(0.5);
+    ```
+  </Step>
+</Steps>
+
+## Using hooks in your UI
+
+React Native Track Player ships with built-in hooks that update automatically as the player state changes. You do not need to manually subscribe to events for common use cases.
+
+### Track playback state
+
+`usePlaybackState` returns the current `PlaybackState`, including the `state` field which reflects whether the player is playing, paused, buffering, or stopped.
+
+```tsx
+import React from 'react';
+import { Text, Button } from 'react-native';
+import TrackPlayer, { usePlaybackState, State } from 'react-native-track-player';
+
+const PlayPauseButton = () => {
+  const playbackState = usePlaybackState();
+  const isPlaying = playbackState.state === State.Playing;
+
+  return (
+    <Button
+      title={isPlaying ? 'Pause' : 'Play'}
+      onPress={() => (isPlaying ? TrackPlayer.pause() : TrackPlayer.play())}
+    />
+  );
+};
+```
+
+### Track progress
+
+`useProgress` returns `position`, `duration`, and `buffered` values in seconds, and updates on a configurable interval (default: 1 second).
+
+```tsx
+import React from 'react';
+import { View, Text } from 'react-native';
+import { useProgress } from 'react-native-track-player';
+
+const ProgressBar = () => {
+  const progress = useProgress();
+
+  return (
+    <View>
+      <Text>
+        {Math.floor(progress.position)}s / {Math.floor(progress.duration)}s
+      </Text>
+      <Text>Buffered: {Math.floor(progress.buffered)}s</Text>
+    </View>
+  );
+};
+```
+
+### Reacting to track changes
+
+Use `useTrackPlayerEvents` with `Event.PlaybackActiveTrackChanged` to update your UI when the active track changes:
+
+```tsx
+import React, { useState } from 'react';
+import { Text } from 'react-native';
+import { useTrackPlayerEvents, Event } from 'react-native-track-player';
+
+const TrackTitle = () => {
+  const [trackTitle, setTrackTitle] = useState<string>();
+
+  useTrackPlayerEvents([Event.PlaybackActiveTrackChanged], async (event) => {
+    if (event.type === Event.PlaybackActiveTrackChanged && event.track != null) {
+      setTrackTitle(event.track.title);
+    }
+  });
+
+  return <Text>{trackTitle}</Text>;
+};
+```
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Playback service" icon="gear" href="/getting-started/playback-service">
+    Learn how the playback service works and how to handle all remote control events
+  </Card>
+  <Card title="Queue management" icon="list-music" href="/concepts/queue-management">
+    Add, remove, reorder, and navigate tracks in the playback queue
+  </Card>
+  <Card title="Media controls" icon="circle-play" href="/concepts/media-controls">
+    Configure lock screen and notification controls for each platform
+  </Card>
+  <Card title="API reference" icon="code" href="/api/functions/lifecycle">
+    Full reference for all TrackPlayer functions, hooks, and events
+  </Card>
+</CardGroup>

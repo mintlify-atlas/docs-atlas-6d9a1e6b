@@ -1,0 +1,170 @@
+---
+title: "Track Playback Progress and Save Listening Position"
+description: "Use useProgress to display a live progress bar, save playback position with getProgress, and resume where users left off using seekTo."
+---
+
+React Native Track Player gives you two complementary tools for tracking playback progress: the `useProgress` hook for live UI updates while the app is in the foreground, and the `PlaybackProgressUpdated` event for reliable background tracking. Understanding when to use each one is essential for building a robust listening experience — particularly for saving a user's position so they can resume playback exactly where they left off.
+
+## The `useProgress` hook
+
+`useProgress` polls `getProgress()` on a timer and returns the current playback state as a React state object. It automatically resets when the active track changes.
+
+```typescript
+import { useProgress } from 'react-native-track-player';
+
+const { position, buffered, duration } = useProgress();
+```
+
+The hook accepts an optional `updateInterval` parameter (in milliseconds) that controls how often it polls for new values. The default is `1000` ms (once per second).
+
+| Property   | Type     | Description                                              |
+| ---------- | -------- | -------------------------------------------------------- |
+| `position` | `number` | Current playback position in seconds.                    |
+| `buffered` | `number` | How many seconds of audio have been buffered ahead.      |
+| `duration` | `number` | Total duration of the current track in seconds.          |
+
+```typescript
+// Poll every 500 ms for a smoother progress bar
+const { position, buffered, duration } = useProgress(500);
+```
+
+<Note>
+  `useProgress` only reflects the progress of the **currently playing track**. If you display progress for multiple tracks in a list, do not call `useProgress` per list item — they will all show the same value. See the section on [background progress tracking](#background-progress-tracking) for the correct multi-track approach.
+</Note>
+
+## Building a progress bar
+
+The values from `useProgress` map directly onto a slider or progress indicator. `position / duration` gives you a 0–1 ratio you can pass to most slider components.
+
+```typescript
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Slider from '@react-native-community/slider';
+import TrackPlayer, { useProgress } from 'react-native-track-player';
+
+export function ProgressBar() {
+  const { position, buffered, duration } = useProgress();
+
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  return (
+    <View style={styles.container}>
+      <Slider
+        style={styles.slider}
+        minimumValue={0}
+        maximumValue={duration}
+        value={position}
+        onSlidingComplete={async (value) => {
+          await TrackPlayer.seekTo(value);
+        }}
+        minimumTrackTintColor="#1DB954"
+        maximumTrackTintColor="#ccc"
+      />
+      <View style={styles.labels}>
+        <Text>{formatTime(position)}</Text>
+        <Text>{formatTime(duration)}</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { width: '100%', paddingHorizontal: 16 },
+  slider: { width: '100%', height: 40 },
+  labels: { flexDirection: 'row', justifyContent: 'space-between' },
+});
+```
+
+## Saving and restoring listening position
+
+A common requirement is to let users leave the app and resume playback from where they stopped. The pattern uses `getProgress()` to read the current position and `seekTo()` to restore it.
+
+### Saving position
+
+Call `getProgress()` to read the current playback position. Store the result alongside the track's identifier in persistent storage (for example, `AsyncStorage` or a database).
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+async function savePosition(trackId: string) {
+  const { position } = await TrackPlayer.getProgress();
+  await AsyncStorage.setItem(`progress:${trackId}`, String(position));
+}
+```
+
+### Resuming position
+
+After loading a track into the queue, call `seekTo()` with the stored position before or after calling `play()`.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+async function resumeTrack(trackId: string) {
+  const stored = await AsyncStorage.getItem(`progress:${trackId}`);
+  const position = stored ? parseFloat(stored) : 0;
+
+  await TrackPlayer.add({ id: trackId, url: '...' /* other track fields */ });
+  await TrackPlayer.seekTo(position);
+  await TrackPlayer.play();
+}
+```
+
+<Steps>
+  <Step title="Load the track">
+    Add the track to the queue with `TrackPlayer.add()`.
+  </Step>
+  <Step title="Seek to saved position">
+    Call `TrackPlayer.seekTo(savedPosition)` before starting playback.
+  </Step>
+  <Step title="Start playback">
+    Call `TrackPlayer.play()` — the player starts from the restored position.
+  </Step>
+</Steps>
+
+## Background progress tracking
+
+`useProgress` only runs while the React UI is mounted. When a user locks their screen or switches apps, the UI unmounts and the hook stops executing. **Do not rely on `useProgress` for saving progress** — your saves will silently stop in background contexts.
+
+The correct approach is to listen for `Event.PlaybackProgressUpdated` inside the [Playback Service](../getting-started/playback-service), which executes in all contexts including background, lock screen, CarPlay, and Android Auto.
+
+<Warning>
+  You must set `progressUpdateEventInterval` in `TrackPlayer.updateOptions()` for `PlaybackProgressUpdated` to fire. The value is in seconds.
+</Warning>
+
+```typescript
+// src/services/PlaybackService.ts
+import TrackPlayer, { Event } from 'react-native-track-player';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export async function PlaybackService() {
+  TrackPlayer.addEventListener(
+    Event.PlaybackProgressUpdated,
+    async ({ position, track }) => {
+      const currentTrack = await TrackPlayer.getTrack(track);
+      if (!currentTrack?.id) return;
+      await AsyncStorage.setItem(
+        `progress:${currentTrack.id}`,
+        String(position)
+      );
+    }
+  );
+}
+```
+
+Configure the interval when setting up the player:
+
+```typescript
+await TrackPlayer.updateOptions({
+  progressUpdateEventInterval: 10, // save at most every 10 seconds
+});
+```
+
+<Tip>
+  Avoid writing to storage on every progress event — the default interval of 1 second would generate 3,600 writes per hour of playback. Set `progressUpdateEventInterval` to 10–30 seconds for listening-position saves, and only drop to a lower interval when you need fine-grained UI updates.
+</Tip>

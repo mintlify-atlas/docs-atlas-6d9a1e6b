@@ -1,0 +1,129 @@
+---
+title: "Offline Playback and Audio Caching"
+description: "Play audio offline by bundling files in the app or downloading at runtime. Covers file:// URIs, artwork, Android cleartext traffic, and cache management."
+---
+
+React Native Track Player plays audio from local files just as easily as from remote URLs. You pass a `Track` object to the player with a local file path instead of an HTTPS URL, and everything else works the same way. There are two common approaches: bundling audio directly inside the app binary, and downloading audio to device storage at runtime. Which one you choose depends on how much audio you need to support and whether users should be able to select what they cache.
+
+## Offline-only: bundled audio
+
+The simplest approach is to include audio files in your repository alongside your source code and reference them using `require()`. React Native resolves these at build time, just like images.
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.add({
+  url: require('./assets/audio/episode-1.mp3'),
+  title: 'Episode 1',
+  artist: 'My Podcast',
+  artwork: require('./assets/images/episode-1.png'),
+});
+```
+
+<Warning>
+  Bundling audio files increases your app's download size by the full size of each file. This approach is only practical for a small, fixed set of short audio clips. For anything substantial — podcast episodes, full albums, long-form content — use the hybrid approach below.
+</Warning>
+
+## Hybrid offline/network: downloaded files
+
+For apps where users download content on demand, you need to save audio to the device's file system at runtime and then pass the local file path to the player using a `file://` URI.
+
+### Download packages
+
+Use one of these libraries to download files:
+
+<CardGroup cols={3}>
+  <Card title="react-native-fs" icon="folder" href="https://github.com/itinance/react-native-fs">
+    Download files and access the file system on iOS and Android.
+  </Card>
+  <Card title="rn-fetch-blob" icon="arrow-down-to-line" href="https://github.com/joltup/rn-fetch-blob">
+    Fetch and store binary data including audio files.
+  </Card>
+  <Card title="expo-file-system" icon="file" href="https://www.npmjs.com/package/expo-file-system">
+    Expo-compatible file system access and download management.
+  </Card>
+</CardGroup>
+
+### Download and play example
+
+The example below uses `react-native-fs` to download a file and then add it to the queue with its local path:
+
+```typescript
+import RNFS from 'react-native-fs';
+import TrackPlayer from 'react-native-track-player';
+
+async function downloadAndPlay(remoteUrl: string, filename: string) {
+  const dest = `${RNFS.DocumentDirectoryPath}/${filename}`;
+
+  // Download the file to the documents directory
+  await RNFS.downloadFile({
+    fromUrl: remoteUrl,
+    toFile: dest,
+  }).promise;
+
+  // Pass the local file:// URI to the player
+  await TrackPlayer.add({
+    url: `file://${dest}`,
+    title: 'Downloaded Episode',
+    artist: 'My Podcast',
+  });
+
+  await TrackPlayer.play();
+}
+```
+
+### Local artwork
+
+You can also reference artwork from local files using the same `file://` pattern:
+
+```typescript
+await TrackPlayer.add({
+  url: `file://${RNFS.DocumentDirectoryPath}/episode-1.mp3`,
+  title: 'Episode 1',
+  artist: 'My Podcast',
+  artwork: `file://${RNFS.DocumentDirectoryPath}/episode-1-artwork.jpg`,
+});
+```
+
+## Common pitfalls
+
+<AccordionGroup>
+  <Accordion title="Android cleartext HTTP traffic (API 28+)">
+    If you download audio over plain HTTP (not HTTPS) on Android API 28 or higher, the download will fail in production builds. Android blocks cleartext network traffic by default.
+
+    <Note>
+      This restriction applies only to production builds. Debug builds allow HTTP by default, so this issue may not surface until you run a release build. Always test your download flow against a release build before shipping.
+    </Note>
+
+    For bare React Native projects, add `android:usesCleartextTraffic="true"` to the `<application>` element in `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<application
+  android:usesCleartextTraffic="true"
+  ...>
+```
+
+    For Expo projects, use `expo-build-properties` as described in the [Expo guide](/guides/expo).
+  </Accordion>
+  <Accordion title="Storage permissions on Android">
+    Writing to the external storage directory (`ExternalStorageDirectoryPath`) requires the `WRITE_EXTERNAL_STORAGE` permission on Android API 28 and below. On API 29+, scoped storage removes this requirement when writing to your app's own directories.
+
+    Use `RNFS.DocumentDirectoryPath` or `RNFS.CachesDirectoryPath` to write to your app's private directory without needing extra permissions on any API level.
+  </Accordion>
+  <Accordion title="Cache invalidation and stale files">
+    Track Player does not manage your file cache. If a user re-downloads an episode, your code is responsible for replacing or removing the old file. Always verify a file exists at the stored path before passing it to the player — a missing file will cause a playback error.
+
+```typescript
+const exists = await RNFS.exists(localPath);
+if (!exists) {
+  // File was deleted — trigger a re-download or handle gracefully
+  return;
+}
+
+await TrackPlayer.add({ url: `file://${localPath}`, title, artist });
+```
+  </Accordion>
+  <Accordion title="file:// URI vs bare path">
+    The player expects a full URI including the `file://` scheme. Passing a bare path like `/data/user/0/com.myapp/files/episode.mp3` without the `file://` prefix will fail to load on some platforms. Always prepend `file://` when constructing the URL from a file system path.
+  </Accordion>
+</AccordionGroup>

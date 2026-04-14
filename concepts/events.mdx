@@ -1,0 +1,463 @@
+---
+title: "Handling Playback Events and Listeners in Track Player"
+description: "Subscribe to state changes, queue transitions, remote actions, and stream metadata using addEventListener or the useTrackPlayerEvents React hook."
+---
+
+React Native Track Player emits typed events from the native layer whenever the player state changes, the user interacts with a media control, or a stream delivers metadata. You can subscribe to these events in two ways: the `addEventListener()` function (for use in the playback service and outside React components) and the `useTrackPlayerEvents` hook (for use inside React components). Both accept the same `Event` enum values and deliver fully typed payloads.
+
+## Subscribing to events
+
+### `addEventListener()`
+
+Returns an event subscription object. Call `.remove()` on it when you no longer need the listener.
+
+```typescript
+import TrackPlayer, { Event } from 'react-native-track-player';
+
+const subscription = TrackPlayer.addEventListener(
+  Event.PlaybackState,
+  (event) => {
+    console.log('Playback state changed to:', event.state);
+  }
+);
+
+// Later, clean up:
+subscription.remove();
+```
+
+### `useTrackPlayerEvents`
+
+A React hook that automatically attaches and cleans up listeners based on the component lifecycle. Pass an array of event types and a handler.
+
+```tsx
+import { useTrackPlayerEvents, Event } from 'react-native-track-player';
+
+function NowPlayingTitle() {
+  const [title, setTitle] = React.useState<string>();
+
+  useTrackPlayerEvents([Event.PlaybackActiveTrackChanged], async (event) => {
+    if (event.track != null) {
+      setTitle(event.track.title);
+    }
+  });
+
+  return <Text>{title}</Text>;
+}
+```
+
+<Tip>
+Register listeners that must run in the background — such as responding to remote control actions — inside the [playback service](/getting-started/playback-service). Listeners registered in components stop receiving events if the UI is unmounted.
+</Tip>
+
+## Listening to multiple events
+
+Both `addEventListener` and `useTrackPlayerEvents` support multiple events. With the hook, pass all the event types you want in the array; the same handler is called for each.
+
+```tsx
+import { useTrackPlayerEvents, Event } from 'react-native-track-player';
+
+useTrackPlayerEvents(
+  [Event.PlaybackState, Event.PlaybackError],
+  (event) => {
+    if (event.type === Event.PlaybackError) {
+      console.error('Playback error:', event.message);
+    } else {
+      console.log('State:', event.state);
+    }
+  }
+);
+```
+
+---
+
+## Full event reference
+
+<AccordionGroup>
+
+  <Accordion title="PlaybackState">
+    Fired when the player's playback state changes (e.g., from `Playing` to `Paused`).
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `state` | `State` | The new playback state. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.PlaybackState, (event) => {
+      console.log('New state:', event.state);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="PlaybackError">
+    Fired when a playback error occurs, such as a network failure or an unsupported format.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `code` | `string` | The error code. |
+    | `message` | `string` | A human-readable error message. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.PlaybackError, (event) => {
+      console.error(`Error ${event.code}: ${event.message}`);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="PlaybackQueueEnded">
+    Fired after the last track in the queue finishes playing and `RepeatMode.Off` is active.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `track` | `number` | The index of the track that was active when the queue ended. |
+    | `position` | `number` | The playback position in seconds at the time the queue ended. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.PlaybackQueueEnded, (event) => {
+      console.log(`Queue ended. Last track: ${event.track}, position: ${event.position}s`);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="PlaybackActiveTrackChanged">
+    Fired when the active track changes — at the start of playback, during skips, or when one track ends and the next begins. Includes the full `Track` objects for both the previous and new tracks.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `lastIndex` | `number \| undefined` | The index of the previously active track. |
+    | `lastTrack` | `Track \| undefined` | The previously active track, or `undefined` if there was none. |
+    | `lastPosition` | `number` | Position in seconds of the previously active track. |
+    | `index` | `number \| undefined` | The index of the newly active track, or `undefined` if there is no longer one. |
+    | `track` | `Track \| undefined` | The newly active track, or `undefined` if there is no longer one. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, (event) => {
+      if (event.track != null) {
+        console.log(`Now playing: ${event.track.title}`);
+      }
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="PlaybackPlayWhenReadyChanged">
+    Fired when the `playWhenReady` property changes. This is equivalent to calling `play()` (sets it `true`) or `pause()` (sets it `false`).
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `playWhenReady` | `boolean` | The current value of `playWhenReady`. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.PlaybackPlayWhenReadyChanged, (event) => {
+      console.log('playWhenReady is now:', event.playWhenReady);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="PlaybackProgressUpdated">
+    Fired at the interval defined by `progressUpdateEventInterval` in `updateOptions()`. Only fires while the player is playing.
+
+    <Note>
+    This event is not emitted unless you set a non-zero `progressUpdateEventInterval` in `updateOptions()`.
+    </Note>
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `position` | `number` | Current playback position in seconds. |
+    | `duration` | `number` | Total duration of the track in seconds. |
+    | `buffered` | `number` | Buffered position in seconds. |
+    | `track` | `number` | The index of the currently active track. |
+
+    ```typescript
+    // First, enable the event in updateOptions:
+    await TrackPlayer.updateOptions({ progressUpdateEventInterval: 1 });
+
+    // Then listen:
+    TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (event) => {
+      console.log(`${event.position.toFixed(1)}s / ${event.duration.toFixed(1)}s`);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemotePlay">
+    Fired when the user presses the play button on a media control. Requires `Capability.Play` to be included in `updateOptions()`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemotePlay, () => {
+      TrackPlayer.play();
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemotePause">
+    Fired when the user presses the pause button, or when audio output changes (e.g., headphones disconnected). Requires `Capability.Pause`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemotePause, () => {
+      TrackPlayer.pause();
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteStop">
+    Fired when the user presses the stop button. Requires `Capability.Stop`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteStop, () => {
+      TrackPlayer.stop();
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteNext">
+    Fired when the user presses the next track button. Requires `Capability.SkipToNext`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteNext, () => {
+      TrackPlayer.skipToNext();
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemotePrevious">
+    Fired when the user presses the previous track button. Requires `Capability.SkipToPrevious`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemotePrevious, () => {
+      TrackPlayer.skipToPrevious();
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteJumpForward">
+    Fired when the user presses the jump forward button. Requires `Capability.JumpForward`. The `interval` reflects the `forwardJumpInterval` set in `updateOptions()`.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `interval` | `number` | The number of seconds to jump forward. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteJumpForward, (event) => {
+      TrackPlayer.seekBy(event.interval);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteJumpBackward">
+    Fired when the user presses the jump backward button. Requires `Capability.JumpBackward`. The `interval` reflects the `backwardJumpInterval` set in `updateOptions()`.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `interval` | `number` | The number of seconds to jump backward. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteJumpBackward, (event) => {
+      TrackPlayer.seekBy(-event.interval);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteSeek">
+    Fired when the user moves the playback scrubber. Requires `Capability.SeekTo`.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `position` | `number` | The position in seconds to seek to. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteSeek, (event) => {
+      TrackPlayer.seekTo(event.position);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteSetRating">
+    Fired when the user changes the rating of the current track. Requires `Capability.SetRating` and a `ratingType` set in `updateOptions()`.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `rating` | depends on `RatingType` | The rating value the user selected. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteSetRating, (event) => {
+      console.log('User rated:', event.rating);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteDuck">
+    Fired when another app requests audio focus or the system interrupts playback (e.g., a phone call arrives). Set `autoHandleInterruptions: true` in `setupPlayer()` to have the player manage this automatically.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `paused` | `boolean` | `true` means playback should pause; `false` means it may resume. |
+    | `permanent` | `boolean` | `true` means the interruption is permanent (Android: stop playback). |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteDuck, (event) => {
+      if (event.paused) {
+        if (event.permanent) {
+          TrackPlayer.stop();
+        } else {
+          TrackPlayer.pause();
+        }
+      } else {
+        TrackPlayer.play();
+      }
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteLike (iOS only)">
+    Fired when the user taps the like button in the iOS Now Playing Center. Requires `likeOptions` to be set in `updateOptions()`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteLike, () => {
+      console.log('User liked the current track');
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteDislike (iOS only)">
+    Fired when the user taps the dislike button in the iOS Now Playing Center. Requires `dislikeOptions` to be set in `updateOptions()`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteDislike, () => {
+      console.log('User disliked the current track');
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteBookmark (iOS only)">
+    Fired when the user taps the bookmark button in the iOS Now Playing Center. Requires `bookmarkOptions` to be set in `updateOptions()`.
+
+    No payload.
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteBookmark, () => {
+      console.log('User bookmarked the current track');
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemotePlayId (Android only)">
+    Fired when the user selects a specific track from an external device (e.g., Android Auto). Required for Android Auto support. Requires `Capability.PlayFromId`.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `id` | `string` | The `id` of the track to play. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemotePlayId, async (event) => {
+      const queue = await TrackPlayer.getQueue();
+      const index = queue.findIndex((t) => t.id === event.id);
+      if (index !== -1) {
+        await TrackPlayer.skip(index);
+        TrackPlayer.play();
+      }
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemotePlaySearch (Android only)">
+    Fired when the user searches for a track by voice (e.g., via Android Auto or Google Assistant). Requires `Capability.PlayFromSearch`. All parameters except `query` are optional.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `query` | `string` | The search query. May be empty — play any track in that case. |
+    | `focus` | `string` | One of `artist`, `album`, `playlist`, or `genre`. |
+    | `title` | `string` | Track title. |
+    | `artist` | `string` | Track artist. |
+    | `album` | `string` | Track album. |
+    | `genre` | `string` | Track genre. |
+    | `playlist` | `string` | Track playlist. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemotePlaySearch, async (event) => {
+      // Find and play a track matching the search query
+      const queue = await TrackPlayer.getQueue();
+      const match = queue.findIndex((t) =>
+        t.title?.toLowerCase().includes(event.query.toLowerCase())
+      );
+      if (match !== -1) {
+        await TrackPlayer.skip(match);
+        TrackPlayer.play();
+      }
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="RemoteSkip (Android only)">
+    Fired when the user skips to a specific track index from an external device. Requires `Capability.Skip`.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `index` | `number` | The queue index to skip to. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.RemoteSkip, (event) => {
+      TrackPlayer.skip(event.index);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="MetadataChapterReceived (iOS only)">
+    Fired when chapter metadata is received from the current audio stream. Usually received once at the start of playback.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `metadata` | `AudioMetadata[]` | Array of metadata entries, each containing common fields and raw entries. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.MetadataChapterReceived, (event) => {
+      event.metadata.forEach((chapter) => {
+        console.log('Chapter title:', chapter.title);
+      });
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="MetadataTimedReceived">
+    Fired when dynamic (timed) metadata is received — metadata that is tied to a specific position in the audio. May fire multiple times during playback, for example in live streams.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `metadata` | `AudioMetadata[]` | Array of timed metadata entries with common fields and raw key/value pairs. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.MetadataTimedReceived, (event) => {
+      event.metadata.forEach((entry) => {
+        console.log('Timed metadata title:', entry.title);
+      });
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="MetadataCommonReceived">
+    Fired when static (common) metadata is received from the stream, typically once at the beginning of playback.
+
+    | Property | Type | Description |
+    |----------|------|-------------|
+    | `metadata` | `AudioCommonMetadata` | An object with fields like `title`, `artist`, `albumTitle`, `artworkUri`, `genre`, and more. |
+
+    ```typescript
+    TrackPlayer.addEventListener(Event.MetadataCommonReceived, (event) => {
+      console.log('Stream title:', event.metadata.title);
+      console.log('Stream artist:', event.metadata.artist);
+    });
+    ```
+  </Accordion>
+
+</AccordionGroup>

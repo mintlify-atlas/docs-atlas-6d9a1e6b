@@ -1,0 +1,355 @@
+---
+title: "Queue Functions — Add, Remove, and Navigate Tracks"
+description: "Reference for all queue functions: add, load, remove, move, skip, setQueue, getQueue, getActiveTrack, and getActiveTrackIndex with type signatures and examples."
+---
+
+The queue is an ordered list of tracks that the player works through sequentially. Use these functions to build and manipulate the queue at runtime, retrieve track data, and control which track is active.
+
+<AccordionGroup>
+
+<Accordion title="add(tracks, insertBeforeIndex?)">
+
+Adds one or more tracks to the queue. By default, tracks are appended to the end. Pass `insertBeforeIndex` to insert at a specific position.
+
+```typescript
+add(tracks: AddTrack | AddTrack[], insertBeforeIndex?: number): Promise<number | void>
+```
+
+<ParamField body="tracks" type="AddTrack | AddTrack[]" required>
+  A single track object or an array of track objects to add to the queue.
+</ParamField>
+
+<ParamField body="insertBeforeIndex" type="number">
+  The index of the track that the new tracks will be inserted before. Omit or pass `-1` to append to the end of the queue.
+</ParamField>
+
+<ResponseField name="Promise<number | void>" type="Promise<number | void>">
+  Resolves with the index of the first added track, or `void` if no tracks were added.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Append a single track
+await TrackPlayer.add({
+  url: 'https://example.com/audio.mp3',
+  title: 'My Track',
+  artist: 'Artist Name',
+});
+
+// Insert two tracks before index 2
+await TrackPlayer.add(
+  [
+    { url: 'https://example.com/a.mp3', title: 'Track A', artist: 'Artist' },
+    { url: 'https://example.com/b.mp3', title: 'Track B', artist: 'Artist' },
+  ],
+  2
+);
+```
+
+</Accordion>
+
+<Accordion title="load(track)">
+
+Replaces the currently active track with the supplied track, or loads it as the first track if the queue is empty.
+
+```typescript
+load(track: AddTrack): Promise<number | void>
+```
+
+<ParamField body="track" type="AddTrack" required>
+  The track object to load as the active track.
+</ParamField>
+
+<ResponseField name="Promise<number | void>" type="Promise<number | void>">
+  Resolves with the index of the loaded track, or `void` if loading did not result in a new track index.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.load({
+  url: 'https://stream.example.com/live',
+  title: 'Live Radio',
+  artist: 'Station Name',
+});
+```
+
+</Accordion>
+
+<Accordion title="move(fromIndex, toIndex)">
+
+Moves a track from one position in the queue to another. If `toIndex` exceeds the queue length, the track is moved to the end.
+
+```typescript
+move(fromIndex: number, toIndex: number): Promise<void>
+```
+
+<ParamField body="fromIndex" type="number" required>
+  The current index of the track to move.
+</ParamField>
+
+<ParamField body="toIndex" type="number" required>
+  The index to move the track to. If larger than the queue size, the track is placed at the end.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the move is complete.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Move the track at index 3 to index 0 (top of queue)
+await TrackPlayer.move(3, 0);
+```
+
+</Accordion>
+
+<Accordion title="remove(index | indexes[])">
+
+Removes one or more tracks from the queue by index. If the currently active track is removed, the next track becomes active. If the removed track was the last in the queue, the first track becomes active.
+
+```typescript
+remove(index: number): Promise<void>
+remove(indexes: number[]): Promise<void>
+```
+
+<ParamField body="index" type="number | number[]" required>
+  A single track index or an array of track indexes to remove from the queue.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the tracks have been removed.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Remove the track at index 2
+await TrackPlayer.remove(2);
+
+// Remove tracks at indexes 1, 3, and 5
+await TrackPlayer.remove([1, 3, 5]);
+```
+
+</Accordion>
+
+<Accordion title="removeUpcomingTracks()">
+
+Removes all tracks that come after the currently active track in the queue. The active track and any tracks before it are not affected.
+
+```typescript
+removeUpcomingTracks(): Promise<void>
+```
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when all upcoming tracks have been removed.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.removeUpcomingTracks();
+```
+
+</Accordion>
+
+<Accordion title="skip(index, initialPosition?)">
+
+Skips directly to a track at the given index in the queue.
+
+```typescript
+skip(index: number, initialPosition?: number): Promise<void>
+```
+
+<ParamField body="index" type="number" required>
+  The index of the track to skip to.
+</ParamField>
+
+<ParamField body="initialPosition" type="number">
+  The position in seconds to begin playback from within the target track. Defaults to the beginning of the track.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the skip is complete.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Skip to track at index 4
+await TrackPlayer.skip(4);
+
+// Skip to track at index 4 and start at 30 seconds
+await TrackPlayer.skip(4, 30);
+```
+
+</Accordion>
+
+<Accordion title="skipToNext(initialPosition?)">
+
+Skips to the next track in the queue relative to the currently active track.
+
+```typescript
+skipToNext(initialPosition?: number): Promise<void>
+```
+
+<ParamField body="initialPosition" type="number">
+  The position in seconds to begin playback from within the next track. Defaults to the beginning.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the skip is complete.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.skipToNext();
+```
+
+</Accordion>
+
+<Accordion title="skipToPrevious(initialPosition?)">
+
+Skips to the previous track in the queue relative to the currently active track.
+
+```typescript
+skipToPrevious(initialPosition?: number): Promise<void>
+```
+
+<ParamField body="initialPosition" type="number">
+  The position in seconds to begin playback from within the previous track. Defaults to the beginning.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the skip is complete.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.skipToPrevious();
+```
+
+</Accordion>
+
+<Accordion title="setQueue(tracks)">
+
+Replaces the entire queue with a new array of tracks. The player stops current playback and loads the provided tracks.
+
+```typescript
+setQueue(tracks: Track[]): Promise<void>
+```
+
+<ParamField body="tracks" type="Track[]" required>
+  An array of track objects to set as the new queue.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the queue has been replaced.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.setQueue([
+  { url: 'https://example.com/a.mp3', title: 'Track A', artist: 'Artist' },
+  { url: 'https://example.com/b.mp3', title: 'Track B', artist: 'Artist' },
+]);
+```
+
+</Accordion>
+
+<Accordion title="getQueue()">
+
+Returns the full list of tracks currently in the queue.
+
+```typescript
+getQueue(): Promise<Track[]>
+```
+
+<ResponseField name="Promise<Track[]>" type="Promise<Track[]>">
+  An array of all track objects in the queue in order.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const queue = await TrackPlayer.getQueue();
+console.log(`Queue has ${queue.length} tracks`);
+```
+
+</Accordion>
+
+<Accordion title="getTrack(index)">
+
+Retrieves the track object at a specific index in the queue.
+
+```typescript
+getTrack(index: number): Promise<Track | undefined>
+```
+
+<ParamField body="index" type="number" required>
+  The index of the track to retrieve.
+</ParamField>
+
+<ResponseField name="Promise<Track | undefined>" type="Promise<Track | undefined>">
+  The track object at the given index, or `undefined` if no track exists at that index.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const track = await TrackPlayer.getTrack(0);
+if (track) {
+  console.log('First track:', track.title);
+}
+```
+
+</Accordion>
+
+<Accordion title="getActiveTrack()">
+
+Returns the currently active track object, or `undefined` if no track is loaded.
+
+```typescript
+getActiveTrack(): Promise<Track | undefined>
+```
+
+<ResponseField name="Promise<Track | undefined>" type="Promise<Track | undefined>">
+  The currently active track, or `undefined` if there is no active track.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const track = await TrackPlayer.getActiveTrack();
+console.log('Now playing:', track?.title);
+```
+
+</Accordion>
+
+<Accordion title="getActiveTrackIndex()">
+
+Returns the queue index of the currently active track, or `undefined` if no track is loaded.
+
+```typescript
+getActiveTrackIndex(): Promise<number | undefined>
+```
+
+<ResponseField name="Promise<number | undefined>" type="Promise<number | undefined>">
+  The zero-based index of the active track in the queue, or `undefined` if there is no active track.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const index = await TrackPlayer.getActiveTrackIndex();
+console.log('Active track index:', index);
+```
+
+</Accordion>
+
+</AccordionGroup>

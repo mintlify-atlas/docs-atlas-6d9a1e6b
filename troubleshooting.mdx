@@ -1,0 +1,186 @@
+---
+title: "Troubleshooting React Native Track Player"
+description: "Solutions for common errors: iOS Swift linking, Android Java 8 compatibility, AndroidX conflicts, missing playback service registration, and web HLS streams."
+---
+
+Most setup problems with React Native Track Player fall into a small set of known categories: missing native configuration, build toolchain incompatibilities, or platform-specific restrictions on network traffic and codec support. The issues below cover the errors you are most likely to encounter, along with the exact configuration change needed to resolve each one.
+
+<AccordionGroup>
+  <Accordion title="iOS: library not found for -lswiftCoreAudio for architecture x86_64">
+    **Error message**
+
+    ```
+    library not found for -lswiftCoreAudio for architecture x86_64
+    ```
+
+    **Cause**
+
+    React Native Track Player uses Swift internally. Standard React Native projects created without Swift support will fail to link against Swift system libraries.
+
+    **Fix**
+
+    Add a Swift file to your Xcode project. The file does not need any content — its presence is enough to trigger Xcode to configure the Swift build toolchain.
+
+    <Steps>
+      <Step title="Add a new Swift file">
+        In Xcode, go to **File → New → File** and choose **Swift File**. Name it `dummy.swift`.
+      </Step>
+      <Step title="Accept the bridging header prompt">
+        Xcode will ask whether you want to create an Objective-C bridging header. Click **Create Bridging Header**.
+      </Step>
+      <Step title="Rebuild">
+        Clean the build folder (**Product → Clean Build Folder**) and run the build again.
+      </Step>
+    </Steps>
+  </Accordion>
+
+  <Accordion title="Android: CIRCULAR REFERENCE — Default interface methods require Android N">
+    **Error message**
+
+    ```
+    CIRCULAR REFERENCE:com.android.tools.r8.ApiLevelException: Default interface
+    methods are only supported starting with Android N (--min-api 24)
+    ```
+
+    **Cause**
+
+    React Native Track Player uses Java 8 language features. Without explicitly enabling Java 8 compatibility in your Gradle configuration, the R8 compiler rejects these features.
+
+    **Fix**
+
+    Add `compileOptions` to your `android/app/build.gradle` file:
+
+    ```diff
+    android {
+        // ...
+    +   compileOptions {
+    +       sourceCompatibility JavaVersion.VERSION_1_8
+    +       targetCompatibility JavaVersion.VERSION_1_8
+    +   }
+        // ...
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Android: No task registered for key TrackPlayer">
+    **Error message**
+
+    ```
+    com.facebook.react.common.JavascriptException: No task registered for key TrackPlayer
+    ```
+
+    **Cause**
+
+    The playback service runs as a headless task and must be explicitly registered before the player can run background audio. If `registerPlaybackService` is not called, Android cannot find the task when it tries to start the service.
+
+    **Fix**
+
+    Call `TrackPlayer.registerPlaybackService` in your app entry point, passing a factory function that returns your playback service:
+
+    ```typescript
+    // index.js
+    import { AppRegistry } from 'react-native';
+    import TrackPlayer from 'react-native-track-player';
+    import { PlaybackService } from './src/services/PlaybackService';
+    import App from './src/App';
+
+    AppRegistry.registerComponent('MyApp', () => App);
+    TrackPlayer.registerPlaybackService(() => PlaybackService);
+    ```
+  </Accordion>
+
+  <Accordion title="Android: Attribute XXX conflict — AndroidX vs Support Library">
+    **Error message**
+
+    ```
+    Error: Attribute XXX from [androidx.core:core:XXX] is also present at
+    [com.android.support:support-compat:XXX] with a different value
+    ```
+
+    **Cause**
+
+    This error occurs when both AndroidX and the legacy Android Support Library are present in the same project. React Native Track Player requires AndroidX starting from version 1.2.0.
+
+    **Fix**
+
+    You have two options:
+
+    - **Upgrade to AndroidX** — React Native 0.60+ and RNTP 1.2.0+ both use AndroidX. Upgrade both dependencies.
+    - **Downgrade RNTP** — If you must stay on the Support Library, pin RNTP to version 1.1.4 or earlier.
+
+    Alternatively, use [jetifier](https://github.com/mikehardy/jetifier#usage-for-source-files) to automatically convert all native dependencies to use the same library variant:
+
+    ```bash
+    npx jetify
+    ```
+
+    <Note>
+      For React Native itself: versions 0.59 and below use the Support Library; versions 0.60 and above use AndroidX.
+    </Note>
+  </Accordion>
+
+  <Accordion title="Android: Cleartext HTTP traffic not permitted">
+    **Error message**
+
+    ```
+    java.io.IOException: Cleartext HTTP traffic to <host> not permitted
+    ```
+
+    **Cause**
+
+    Since Android API level 28 (Android 9), the platform blocks unencrypted HTTP traffic by default.
+
+    **Fix**
+
+    The preferred solution is to serve your audio files over HTTPS. If you cannot change the URL scheme, you can explicitly allow cleartext traffic by adding a network security configuration to your app.
+
+    Create `android/app/src/main/res/xml/network_security_config.xml`:
+
+    ```xml
+    <?xml version="1.0" encoding="utf-8"?>
+    <network-security-config>
+      <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">your-audio-host.example.com</domain>
+      </domain-config>
+    </network-security-config>
+    ```
+
+    Then reference it from your `AndroidManifest.xml`:
+
+    ```xml
+    <application
+      android:networkSecurityConfig="@xml/network_security_config"
+      ...>
+    ```
+
+    <Warning>
+      Allowing cleartext traffic exposes audio streams to interception. Use HTTPS wherever possible.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="Web: Issues with HLS streams (MPEG2-TS content)">
+    **Error**
+
+    ```
+    CONTENT_UNSUPPORTED_BY_BROWSER
+    ```
+
+    **Cause**
+
+    HLS streams that use MPEG2-TS container format cannot be decoded natively by most browsers. Only Microsoft Edge and Chromecast support TS natively. All other browsers require the TS content to be transmuxed into MP4 before playback.
+
+    **Fix**
+
+    Install [mux.js](https://www.npmjs.com/package/mux.js) v5.6.3 or later. React Native Track Player's web backend auto-detects `mux.js` and uses it to transmux TS content into MP4 on the fly.
+
+    ```bash
+    npm install mux.js
+    ```
+
+    No additional configuration is required — once `mux.js` is present in your project, transmuxing is enabled automatically for TS-based HLS streams.
+
+    <Note>
+      `mux.js` does not support every possible codec. If you continue to see playback errors after installing it, verify that your stream's codec is listed in the [mux.js supported formats](https://github.com/videojs/mux.js#supported-formats).
+    </Note>
+  </Accordion>
+</AccordionGroup>

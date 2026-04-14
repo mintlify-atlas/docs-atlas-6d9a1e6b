@@ -1,0 +1,112 @@
+---
+title: "Migrate from React Native Track Player v4 to v5"
+description: "Upgrade guide for React Native Track Player v5, covering the New Architecture / Turbo Modules migration, Media3 on Android, and all breaking API changes."
+---
+
+React Native Track Player v5 is a ground-up migration to the React Native New Architecture. Both the iOS and Android native modules have been rewritten as Turbo Modules, and the Android player backend has been migrated from ExoPlayer to Media3. The JavaScript API surface is largely unchanged, but the New Architecture requirement and the underlying native changes introduce several breaking points that you need to address before upgrading.
+
+<Warning>
+  v5 requires React Native's New Architecture (Turbo Modules + Fabric). If your app has not yet migrated to the New Architecture, you must do so before upgrading to RNTP v5. Bridgeless mode is fully supported from v5 onwards.
+</Warning>
+
+## What changed in v5
+
+### New Architecture / Turbo Modules
+
+The entire native module layer has been rewritten to use the New Architecture. This resolves a class of event-delivery bugs that existed in bridged mode and provides better performance for event-heavy use cases like progress tracking.
+
+The web backend has also been migrated to the Turbo Module architecture for consistency.
+
+### Android: ExoPlayer → Media3
+
+The Android player backend now uses [Media3](https://developer.android.com/media/media3) instead of the standalone ExoPlayer library. Media3 is Google's successor to ExoPlayer and is the recommended path going forward.
+
+**Impact:** If your app declares a direct dependency on `com.google.android.exoplayer2`, you may see duplicate class conflicts. Remove any direct ExoPlayer dependency from `android/app/build.gradle` and let RNTP manage the Media3 version.
+
+### New `onStartCommandIntentValid` option
+
+A new option, `onStartCommandIntentValid`, has been added to handle intent validation when the service receives a start command. This is an Android-only option relevant to apps that interact with the media session from external sources such as widgets or shortcuts.
+
+## Upgrade steps
+
+<Steps>
+  <Step title="Enable the New Architecture">
+    If you have not already enabled the New Architecture, follow the [React Native migration guide](https://reactnative.dev/docs/new-architecture-intro) for your React Native version. For React Native 0.76+, the New Architecture is enabled by default.
+
+    For Android, verify that `newArchEnabled=true` is set in `android/gradle.properties`:
+
+    ```diff
+    # android/gradle.properties
+    +newArchEnabled=true
+    ```
+
+    For iOS, the New Architecture is enabled by default from React Native 0.76+.
+  </Step>
+
+  <Step title="Install v5">
+    ```bash
+    npm install react-native-track-player@5
+    ```
+
+    Then reinstall pods on iOS:
+
+    ```bash
+    cd ios && pod install
+    ```
+  </Step>
+
+  <Step title="Remove standalone ExoPlayer dependencies (Android)">
+    If your `android/app/build.gradle` or any local module declares a direct dependency on `com.google.android.exoplayer2`, remove it. Media3 provides the same functionality under the `androidx.media3` namespace.
+
+    ```diff
+    dependencies {
+    -   implementation 'com.google.android.exoplayer:exoplayer:2.x.x'
+    }
+    ```
+  </Step>
+
+  <Step title="Verify your playback service registration">
+    The `registerPlaybackService` call and playback service pattern are unchanged. Confirm your service is still registered in your app entry point.
+
+    ```typescript
+    // index.js
+    import TrackPlayer from 'react-native-track-player';
+    import { PlaybackService } from './src/services/PlaybackService';
+
+    TrackPlayer.registerPlaybackService(() => PlaybackService);
+    ```
+  </Step>
+
+  <Step title="Test background and bridgeless event delivery">
+    The New Architecture changes how events are delivered from native to JavaScript. Run your app and verify that:
+
+    - `Event.PlaybackProgressUpdated` fires correctly in background contexts.
+    - Remote control events (play, pause, skip) are received in your playback service.
+    - `useProgress` and `usePlaybackState` update as expected in the foreground.
+  </Step>
+</Steps>
+
+## API changes
+
+The JavaScript API is backward compatible with v4. No functions have been renamed or removed in v5. The breaking changes are entirely at the native and architecture level.
+
+If you are upgrading from v3 rather than v4, review the v4 migration guide for the API changes that were introduced in that release, including:
+
+- `getState()` → `getPlaybackState()` (deprecated in v4)
+- `getDuration()`, `getPosition()`, `getBufferedPosition()` → `getProgress()` (deprecated in v4)
+- `getCurrentTrack()` → `getActiveTrackIndex()` (deprecated in v4)
+- `Event.PlaybackTrackChanged` → `Event.PlaybackActiveTrackChanged` (deprecated in v4)
+- `clearMetadata()` was removed in v4; use `reset()` instead
+
+<Note>
+  Functions deprecated in v4 may still work in v5 but are not guaranteed to be maintained in future releases. Migrate away from them if you have not done so already.
+</Note>
+
+## Minimum requirements
+
+| Dependency      | Minimum version |
+| --------------- | --------------- |
+| React Native    | 0.74            |
+| Android API     | 24              |
+| iOS             | 13              |
+| New Architecture | Required       |

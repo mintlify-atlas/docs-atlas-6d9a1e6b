@@ -1,0 +1,538 @@
+---
+title: "Player Functions — Playback Control and Configuration"
+description: "Functions for controlling audio playback, adjusting volume and rate, seeking, managing repeat mode, and updating player and notification metadata."
+---
+
+These functions control the core playback behavior of the player. Use them to start and stop playback, seek within a track, adjust volume or playback rate, configure repeat behavior, and keep the Now Playing notification in sync with your UI.
+
+<AccordionGroup>
+
+<Accordion title="play()">
+
+Plays or resumes the currently active track. If the player is already playing, this has no effect.
+
+```typescript
+play(): Promise<void>
+```
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the play command has been sent to the native player.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.play();
+```
+
+</Accordion>
+
+<Accordion title="pause()">
+
+Pauses the currently active track. The playhead position is retained so playback can be resumed from the same position.
+
+```typescript
+pause(): Promise<void>
+```
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the pause command has been sent to the native player.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.pause();
+```
+
+</Accordion>
+
+<Accordion title="stop()">
+
+Stops playback and unloads the current item. Unlike `pause()`, the item is removed from memory and further loading or buffering stops. The `playWhenReady` flag is also set to `false`.
+
+```typescript
+stop(): Promise<void>
+```
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the stop command has been sent to the native player.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.stop();
+```
+
+</Accordion>
+
+<Accordion title="seekTo(position)">
+
+Seeks to an absolute time position within the currently active track.
+
+```typescript
+seekTo(position: number): Promise<void>
+```
+
+<ParamField body="position" type="number" required>
+  The position in seconds to seek to.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the seek operation is complete.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Seek to 1 minute and 30 seconds
+await TrackPlayer.seekTo(90);
+```
+
+</Accordion>
+
+<Accordion title="seekBy(offset)">
+
+Seeks by a relative offset from the current playback position. Positive values seek forward, negative values seek backward.
+
+```typescript
+seekBy(offset: number): Promise<void>
+```
+
+<ParamField body="offset" type="number" required>
+  The number of seconds to seek forward (positive) or backward (negative).
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the seek operation is complete.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+// Jump forward 15 seconds
+await TrackPlayer.seekBy(15);
+
+// Jump backward 10 seconds
+await TrackPlayer.seekBy(-10);
+```
+
+</Accordion>
+
+<Accordion title="setVolume(level)">
+
+Sets the playback volume of the player.
+
+```typescript
+setVolume(level: number): Promise<void>
+```
+
+<ParamField body="level" type="number" required>
+  A value between `0` (silent) and `1` (full volume).
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the volume has been applied.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.setVolume(0.8);
+```
+
+</Accordion>
+
+<Accordion title="getVolume()">
+
+Gets the current volume level of the player.
+
+```typescript
+getVolume(): Promise<number>
+```
+
+<ResponseField name="Promise<number>" type="Promise<number>">
+  A number between `0` and `1` representing the current volume.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const volume = await TrackPlayer.getVolume();
+console.log('Current volume:', volume);
+```
+
+</Accordion>
+
+<Accordion title="setRate(rate)">
+
+Sets the playback rate. A rate of `1` is normal speed, `0.5` is half speed, and `2` is double speed.
+
+```typescript
+setRate(rate: number): Promise<void>
+```
+
+<ParamField body="rate" type="number" required>
+  The playback rate multiplier. `1` is normal speed.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the rate has been applied.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.setRate(1.5);
+```
+
+<Tip>
+  At high playback rates (above 2×), set the track's `pitchAlgorithm` to `PitchAlgorithm.Voice` to avoid dropped words or audio artifacts.
+</Tip>
+
+</Accordion>
+
+<Accordion title="getRate()">
+
+Gets the current playback rate.
+
+```typescript
+getRate(): Promise<number>
+```
+
+<ResponseField name="Promise<number>" type="Promise<number>">
+  The current playback rate, where `1` is normal speed.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const rate = await TrackPlayer.getRate();
+console.log('Playback rate:', rate);
+```
+
+</Accordion>
+
+<Accordion title="setPlayWhenReady(playWhenReady)">
+
+Sets whether the player should play automatically as soon as it is ready. This is functionally equivalent to calling `play()` when `true` or `pause()` when `false`, but it allows the player to begin playback as soon as buffering is complete without a separate `play()` call.
+
+```typescript
+setPlayWhenReady(playWhenReady: boolean): Promise<boolean>
+```
+
+<ParamField body="playWhenReady" type="boolean" required>
+  `true` to allow the player to play when ready; `false` to keep it paused.
+</ParamField>
+
+<ResponseField name="Promise<boolean>" type="Promise<boolean>">
+  Resolves with the applied `playWhenReady` value.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.setPlayWhenReady(false); // Equivalent to pause()
+await TrackPlayer.setPlayWhenReady(true);  // Equivalent to play()
+```
+
+</Accordion>
+
+<Accordion title="getPlayWhenReady()">
+
+Gets the current value of the `playWhenReady` flag.
+
+```typescript
+getPlayWhenReady(): Promise<boolean>
+```
+
+<ResponseField name="Promise<boolean>" type="Promise<boolean>">
+  `true` if the player is set to play when ready, `false` otherwise.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const willPlay = await TrackPlayer.getPlayWhenReady();
+```
+
+</Accordion>
+
+<Accordion title="setRepeatMode(mode)">
+
+Sets the repeat mode for the queue.
+
+```typescript
+setRepeatMode(mode: RepeatMode): Promise<RepeatMode>
+```
+
+<ParamField body="mode" type="RepeatMode" required>
+  The repeat mode to apply. See the [RepeatMode enum](/api/constants#repeatmode) for available values.
+</ParamField>
+
+<ResponseField name="Promise<RepeatMode>" type="Promise<RepeatMode>">
+  Resolves with the applied repeat mode.
+</ResponseField>
+
+```typescript
+import TrackPlayer, { RepeatMode } from 'react-native-track-player';
+
+await TrackPlayer.setRepeatMode(RepeatMode.Queue);
+```
+
+</Accordion>
+
+<Accordion title="getRepeatMode()">
+
+Gets the current repeat mode.
+
+```typescript
+getRepeatMode(): Promise<RepeatMode>
+```
+
+<ResponseField name="Promise<RepeatMode>" type="Promise<RepeatMode>">
+  The current repeat mode. See the [RepeatMode enum](/api/constants#repeatmode).
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const mode = await TrackPlayer.getRepeatMode();
+```
+
+</Accordion>
+
+<Accordion title="getPlaybackState()">
+
+Gets the current playback state of the player.
+
+```typescript
+getPlaybackState(): Promise<PlaybackState>
+```
+
+<ResponseField name="Promise<PlaybackState>" type="Promise<PlaybackState>">
+  A `PlaybackState` object containing a `state` field of type `State`. See the [State enum](/api/constants#state).
+</ResponseField>
+
+```typescript
+import TrackPlayer, { State } from 'react-native-track-player';
+
+const { state } = await TrackPlayer.getPlaybackState();
+const isPlaying = state === State.Playing;
+```
+
+</Accordion>
+
+<Accordion title="getProgress()">
+
+Gets the current progress of the active track, including position, buffered amount, and total duration. All values are in seconds.
+
+```typescript
+getProgress(): Promise<Progress>
+```
+
+<ResponseField name="Promise<Progress>" type="Promise<Progress>">
+  A `Progress` object with the following fields:
+
+  <Expandable title="Progress fields">
+    <ResponseField name="position" type="number">
+      The current playback position in seconds.
+    </ResponseField>
+    <ResponseField name="buffered" type="number">
+      How far ahead the player has buffered, in seconds.
+    </ResponseField>
+    <ResponseField name="duration" type="number">
+      The total duration of the current track in seconds.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const { position, buffered, duration } = await TrackPlayer.getProgress();
+console.log(`${position}s / ${duration}s (buffered to ${buffered}s)`);
+```
+
+</Accordion>
+
+<Accordion title="updateOptions(options)">
+
+Updates the configuration for system UI components such as the media notification (Android) and Now Playing controls (iOS). These options are separate from those passed to `setupPlayer`.
+
+```typescript
+updateOptions(options?: UpdateOptions): Promise<void>
+```
+
+<ParamField body="options" type="UpdateOptions">
+  Configuration object for media controls and notification appearance. Omitting a field leaves the existing value unchanged.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the options have been applied.
+</ResponseField>
+
+```typescript
+import TrackPlayer, { Capability } from 'react-native-track-player';
+
+await TrackPlayer.updateOptions({
+  capabilities: [
+    Capability.Play,
+    Capability.Pause,
+    Capability.SkipToNext,
+    Capability.SkipToPrevious,
+    Capability.SeekTo,
+  ],
+  compactCapabilities: [Capability.Play, Capability.Pause],
+  progressUpdateEventInterval: 2,
+});
+```
+
+</Accordion>
+
+<Accordion title="updateMetadataForTrack(index, metadata)">
+
+Updates the metadata of a specific track in the queue. If the updated track is currently active, the system notification and Now Playing Center are updated automatically.
+
+```typescript
+updateMetadataForTrack(trackIndex: number, metadata: TrackMetadataBase): Promise<void>
+```
+
+<ParamField body="trackIndex" type="number" required>
+  The index of the track in the queue whose metadata will be updated.
+</ParamField>
+
+<ParamField body="metadata" type="TrackMetadataBase" required>
+  An object containing a subset of track fields: `title`, `artist`, `album`, `artwork`, `description`, `genre`, `date`, `rating`, and `duration`.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the metadata has been updated.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.updateMetadataForTrack(0, {
+  title: 'Updated Title',
+  artist: 'Updated Artist',
+  artwork: 'https://example.com/new-cover.png',
+});
+```
+
+</Accordion>
+
+<Accordion title="updateNowPlayingMetadata(metadata)">
+
+Updates the content shown in the system notification (Android) and Now Playing Center (iOS) without modifying the stored track data in the queue.
+
+```typescript
+updateNowPlayingMetadata(metadata: NowPlayingMetadata): Promise<void>
+```
+
+<ParamField body="metadata" type="NowPlayingMetadata" required>
+  Metadata fields to display in the system UI. This does not affect the track object stored in the queue.
+</ParamField>
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the Now Playing metadata has been updated.
+</ResponseField>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.updateNowPlayingMetadata({
+  title: 'Live: Special Episode',
+  artist: 'My Podcast',
+  artwork: 'https://example.com/live-art.png',
+});
+```
+
+</Accordion>
+
+<Accordion title="retry()">
+
+Retries playback of the current track when the player is in the `State.Error` state.
+
+```typescript
+retry(): Promise<void>
+```
+
+<ResponseField name="Promise<void>" type="Promise<void>">
+  Resolves when the retry attempt has been initiated.
+</ResponseField>
+
+```typescript
+import TrackPlayer, { State } from 'react-native-track-player';
+
+const { state } = await TrackPlayer.getPlaybackState();
+if (state === State.Error) {
+  await TrackPlayer.retry();
+}
+```
+
+</Accordion>
+
+<Accordion title="acquireWakeLock()">
+
+Acquires the wake lock of the Android MusicService to prevent the CPU from sleeping during playback. Has no effect on iOS or web.
+
+```typescript
+acquireWakeLock(): Promise<void>
+```
+
+<Note>Android only. This function is a no-op on iOS and web.</Note>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.acquireWakeLock();
+```
+
+</Accordion>
+
+<Accordion title="abandonWakeLock()">
+
+Releases the wake lock previously acquired by `acquireWakeLock()`. Has no effect on iOS or web.
+
+```typescript
+abandonWakeLock(): Promise<void>
+```
+
+<Note>Android only. This function is a no-op on iOS and web.</Note>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+await TrackPlayer.abandonWakeLock();
+```
+
+</Accordion>
+
+<Accordion title="validateOnStartCommandIntent()">
+
+Checks whether the Android `MusicService` was started by an `onStartCommand` intent, which can be used to determine if the service was restarted after being killed. Always returns `true` on iOS and web.
+
+```typescript
+validateOnStartCommandIntent(): Promise<boolean>
+```
+
+<ResponseField name="Promise<boolean>" type="Promise<boolean>">
+  `true` if the service was started with a valid intent (or if the platform is not Android), `false` if the service was restarted without an intent (indicating it was killed and relaunched by the system).
+</ResponseField>
+
+<Note>Android only. Returns `true` unconditionally on iOS and web.</Note>
+
+```typescript
+import TrackPlayer from 'react-native-track-player';
+
+const hasIntent = await TrackPlayer.validateOnStartCommandIntent();
+if (!hasIntent) {
+  // Service was restarted; re-initialize queue state if needed
+}
+```
+
+</Accordion>
+
+</AccordionGroup>
